@@ -176,9 +176,7 @@
       border-top: 1px solid #1e293b;
     }
 
-    .cartao-campos.visivel {
-      display: grid;
-    }
+    .cartao-campos.visivel { display: grid; }
 
     .resumo-pagamento {
       background: #060b16;
@@ -187,7 +185,7 @@
       padding: 14px 16px;
       margin-bottom: 16px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 12px;
     }
 
@@ -242,9 +240,10 @@
       { codigo: "USD", nome: "Dólar Americano (USD)", simbolo: "$" },
       { codigo: "BRL", nome: "Real Brasileiro (BRL)", simbolo: "R$" }
     ];
+    const codigosAdminSafe = (typeof codigosDisponibilizadosAdmin !== "undefined" && Array.isArray(codigosDisponibilizadosAdmin)) ? codigosDisponibilizadosAdmin : [];
     const pendentesSafe = (typeof comprasPendentes !== "undefined" && Array.isArray(comprasPendentes)) ? comprasPendentes : [];
     const confirmadosSafe = (typeof historicoCompras !== "undefined" && Array.isArray(historicoCompras)) ? historicoCompras : [];
-    const cfg = (typeof configAdmin !== "undefined" && configAdmin) ? configAdmin : { entidade: "21478", referenciaBase: "900" };
+    const cfg = (typeof configAdmin !== "undefined" && configAdmin) ? configAdmin : { entidade: "21478", referenciaBase: "900123456" };
   %>
 
   <header class="topbar">
@@ -294,6 +293,7 @@
                   value="<%= m.id %>"
                   data-tipo="<%= m.tipo || m.id %>"
                   data-entidade="<%= m.entidade || cfg.entidade || '21478' %>"
+                  data-referencia="<%= m.referencia || cfg.referenciaBase || '900123456' %>"
                   data-chave-pix="<%= m.chavePix || '' %>"
                   data-mbway="<%= m.numeroMbway || '' %>"
                   data-iban="<%= m.iban || '' %>"
@@ -320,13 +320,12 @@
               type="text"
               id="codigoPromocional"
               name="codigoPromocional"
-              placeholder="Ex: 8261"
+              placeholder="Código disponibilizado pelo Admin"
               oninput="recalcularValores()"
             />
           </label>
         </div>
 
-        <!-- DADOS ESPECÍFICOS DO MÉTODO SELECIONADO -->
         <div class="dados-metodo-box">
           <strong style="color:#38bdf8; font-size:0.9rem;">Dados para Pagamento do Método Selecionado</strong>
           <div id="infoMetodoEspecifico" style="margin-top:8px; font-size:0.88rem; color:#e2e8f0;"></div>
@@ -356,8 +355,8 @@
 
         <div class="resumo-pagamento">
           <div class="resumo-item">
-            <span>Entidade</span>
-            <strong id="resumoEntidade"><%= cfg.entidade || "21478" %></strong>
+            <span>Entidade e Referência</span>
+            <strong id="resumoEntidadeRef">Ent: <%= cfg.entidade || "21478" %> • Ref: <%= cfg.referenciaBase || "900123456" %></strong>
           </div>
 
           <div class="resumo-item">
@@ -381,7 +380,6 @@
       </form>
     </section>
 
-    <!-- PAGAMENTOS PENDENTES -->
     <section class="card">
       <h2 class="card-title">Pagamentos Pendentes de Confirmação</h2>
       <div class="table-wrap">
@@ -391,8 +389,7 @@
               <th>Código</th>
               <th>Plano</th>
               <th>Método / Dados</th>
-              <th>Entidade</th>
-              <th>Referência</th>
+              <th>Entidade / Ref</th>
               <th>Valor</th>
               <th>Estado</th>
               <th>Ação</th>
@@ -401,7 +398,7 @@
           <tbody>
             <% if (pendentesSafe.length === 0) { %>
               <tr>
-                <td colspan="8" style="color:#94a3b8;">Nenhum pagamento pendente de confirmação.</td>
+                <td colspan="7" style="color:#94a3b8;">Nenhum pagamento pendente de confirmação.</td>
               </tr>
             <% } else { %>
               <% pendentesSafe.forEach(function(item) { %>
@@ -423,8 +420,10 @@
                       <div style="font-size:0.78rem; color:#38bdf8;">Cartão: <%= item.cartaoResumo %></div>
                     <% } %>
                   </td>
-                  <td><strong><%= item.entidadePagamento || cfg.entidade || "21478" %></strong></td>
-                  <td><strong><%= item.referenciaPagamento %></strong></td>
+                  <td>
+                    <div><strong>Ent: <%= item.entidadePagamento || cfg.entidade || "21478" %></strong></div>
+                    <div style="font-size:0.8rem; color:#38bdf8;">Ref: <%= item.referenciaPagamento %></div>
+                  </td>
                   <td>
                     <div><%= Number(item.valorFinal).toFixed(2) %> EUR</div>
                     <% if (item.moedaConvertida && item.moedaConvertida !== "EUR") { %>
@@ -447,7 +446,6 @@
       </div>
     </section>
 
-    <!-- HISTÓRICO CONFIRMADO -->
     <section class="card">
       <h2 class="card-title">Histórico de Compras e Recibos Confirmados</h2>
       <div class="table-wrap">
@@ -456,7 +454,7 @@
             <tr>
               <th>Recibo</th>
               <th>Plano</th>
-              <th>Método / Entidade</th>
+              <th>Método / Entidade / Ref</th>
               <th>Valor Pago</th>
               <th>Válido Até</th>
               <th>Fatura</th>
@@ -472,7 +470,10 @@
                 <tr>
                   <td><strong><%= item.codigoRecibo %></strong></td>
                   <td><%= item.nomePlano %></td>
-                  <td><%= item.metodoPagamento %> (Ent: <%= item.entidadePagamento || cfg.entidade || "21478" %>)</td>
+                  <td>
+                    <%= item.metodoPagamento %>
+                    (Ent: <%= item.entidadePagamento || cfg.entidade || "21478" %> • Ref: <%= item.referenciaPagamento || "-" %>)
+                  </td>
                   <td><%= Number(item.valorFinal).toFixed(2) %> EUR</td>
                   <td><%= item.validoAte ? new Date(item.validoAte).toLocaleDateString("pt-PT") : "-" %></td>
                   <td>
@@ -488,6 +489,7 @@
   </main>
 
   <script>
+    const codigosValidosAdmin = <%- JSON.stringify(codigosAdminSafe) %>;
     let taxasCambioOntem = { EUR: 1, USD: 1.08, BRL: 6.15, GBP: 0.84, CHF: 0.94 };
     let dataCambioRef = "";
 
@@ -507,37 +509,51 @@
 
     function atualizarDetalhesMetodo() {
       const sel = document.getElementById("metodoPagamento");
-      const entEl = document.getElementById("resumoEntidade");
+      const entRefEl = document.getElementById("resumoEntidadeRef");
       const infoEl = document.getElementById("infoMetodoEspecifico");
       const cartaoBox = document.getElementById("camposCartao");
-      if (!sel || !entEl || !infoEl) return;
+      if (!sel || !infoEl) return;
 
       const opt = sel.options[sel.selectedIndex];
       const tipo = (opt?.dataset.tipo || "").toLowerCase();
       const entidade = opt?.dataset.entidade || "21478";
+      const referencia = opt?.dataset.referencia || "900123456";
       const chavePix = opt?.dataset.chavePix || "";
       const mbway = opt?.dataset.mbway || "";
       const iban = opt?.dataset.iban || "";
 
-      entEl.textContent = entidade;
+      if (entRefEl) {
+        entRefEl.textContent = "Ent: " + entidade + " • Ref: " + referencia;
+      }
+
       if (cartaoBox) {
         cartaoBox.classList.toggle("visivel", tipo.includes("cartao"));
       }
 
       if (tipo.includes("pix")) {
-        infoEl.innerHTML = "<strong>Chave PIX do Admin:</strong> " + (chavePix ? "<code>" + chavePix + "</code>" : "<span style='color:#fbbf24;'>Não cadastrada ainda pelo Admin</span>");
+        infoEl.innerHTML =
+          "<strong>Chave PIX do Admin:</strong> " + (chavePix ? "<code>" + chavePix + "</code>" : "<span style='color:#fbbf24;'>Não cadastrada ainda pelo Admin</span>") +
+          " &nbsp;|&nbsp; <strong>Entidade:</strong> " + entidade +
+          " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia;
       } else if (tipo.includes("mbway")) {
         infoEl.innerHTML =
           "<strong>Entidade:</strong> " + entidade +
+          " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia +
           " &nbsp;|&nbsp; <strong>Número MB WAY:</strong> " + (mbway || "<span style='color:#fbbf24;'>Não cadastrado ainda pelo Admin</span>");
       } else if (tipo.includes("transfer")) {
         infoEl.innerHTML =
           "<strong>IBAN:</strong> " + (iban ? "<code>" + iban + "</code>" : "<span style='color:#fbbf24;'>Não cadastrado ainda pelo Admin</span>") +
-          " &nbsp;|&nbsp; <strong>Entidade:</strong> " + entidade;
+          " &nbsp;|&nbsp; <strong>Entidade:</strong> " + entidade +
+          " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia;
       } else if (tipo.includes("cartao")) {
-        infoEl.innerHTML = "Preencha os dados completos do cartão de crédito ou débito abaixo.";
+        infoEl.innerHTML =
+          "<strong>Entidade:</strong> " + entidade +
+          " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia +
+          " — Preencha os dados completos do cartão abaixo.";
       } else {
-        infoEl.innerHTML = "<strong>Entidade:</strong> " + entidade;
+        infoEl.innerHTML =
+          "<strong>Entidade:</strong> " + entidade +
+          " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia;
       }
     }
 
@@ -546,7 +562,7 @@
       const precoBase = parseFloat(radioPlano ? radioPlano.dataset.preco : "9.99") || 9.99;
 
       const codigo = (document.getElementById("codigoPromocional")?.value || "").trim();
-      const temDesconto = codigo.length > 0;
+      const temDesconto = codigo.length > 0 && codigosValidosAdmin.includes(codigo);
       const desconto = temDesconto ? Number((precoBase * 0.1).toFixed(2)) : 0;
       const totalEur = Number(Math.max(0.5, precoBase - desconto).toFixed(2));
 
@@ -559,7 +575,15 @@
       const elMoeda = document.getElementById("resumoTotalMoeda");
       const elData = document.getElementById("resumoDataCambio");
 
-      if (elDesc) elDesc.textContent = desconto.toFixed(2) + " EUR" + (temDesconto ? " (10%)" : "");
+      if (elDesc) {
+        if (temDesconto) {
+          elDesc.textContent = desconto.toFixed(2) + " EUR (10%)";
+        } else if (codigo.length > 0) {
+          elDesc.textContent = "0.00 EUR (Código não disponibilizado pelo Admin)";
+        } else {
+          elDesc.textContent = "0.00 EUR";
+        }
+      }
       if (elEur) elEur.textContent = totalEur.toFixed(2) + " EUR";
       if (elMoeda) elMoeda.textContent = totalMoeda.toFixed(2) + " " + moeda;
       if (elData) {

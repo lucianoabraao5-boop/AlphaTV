@@ -47,7 +47,6 @@ app.use(
   }),
 );
 
-// === PERSISTÊNCIA EM DISCO (MANTÉM MESMO SE SAIR DA PÁGINA OU CAIR A CONEXÃO) ===
 const DATA_DIR = path.join(__dirname, "data");
 const CONFIG_FILE = path.join(DATA_DIR, "admin-config.json");
 
@@ -64,7 +63,10 @@ const configPadrao = {
     270: 64.99,
     360: 79.99,
   },
-  metodosPagamento: METODOS_PAGAMENTO_PADRAO,
+  metodosPagamento: METODOS_PAGAMENTO_PADRAO.map((m) => ({
+    ...m,
+    referencia: m.referencia || "900123456",
+  })),
 };
 
 function carregarConfigDisco() {
@@ -84,7 +86,10 @@ function carregarConfigDisco() {
         },
         metodosPagamento:
           Array.isArray(parsed.metodosPagamento) && parsed.metodosPagamento.length > 0
-            ? parsed.metodosPagamento
+            ? parsed.metodosPagamento.map((m) => ({
+                ...m,
+                referencia: m.referencia || parsed.referenciaBase || "900123456",
+              }))
             : configPadrao.metodosPagamento,
       };
     }
@@ -232,7 +237,6 @@ app.get("/admin", exigirAdminAtivo, async (req, res) => {
   }
 });
 
-// Guardar preços dos planos (30, 60, 90, 180, 270, 360 dias) + Entidade + Prefixo Referência
 app.post("/admin/precos-planos", exigirAdminAtivo, (req, res) => {
   [30, 60, 90, 180, 270, 360].forEach((d) => {
     const raw = req.body[`plano_${d}`];
@@ -253,7 +257,6 @@ app.post("/admin/precos-planos", exigirAdminAtivo, (req, res) => {
   return res.redirect("/admin");
 });
 
-// Guardar / Cadastrar métodos de pagamento (Chave PIX, Número MB WAY, IBAN, Entidade)
 app.post("/admin/metodos-pagamento", exigirAdminAtivo, (req, res) => {
   const acao = String(req.body.acao || "salvar");
 
@@ -261,6 +264,7 @@ app.post("/admin/metodos-pagamento", exigirAdminAtivo, (req, res) => {
     const nomeNovo = String(req.body.novoNome || "").trim();
     const tipoNovo = String(req.body.novoTipo || "transferencia").trim().toLowerCase();
     const entidadeNova = String(req.body.novaEntidade || configAdmin.entidade || "21478").trim();
+    const referenciaNova = String(req.body.novaReferencia || configAdmin.referenciaBase || "900123456").trim();
     const chavePixNova = String(req.body.novaChavePix || "").trim();
     const mbwayNovo = String(req.body.novoMbway || "").trim();
     const ibanNovo = String(req.body.novoIban || "").trim();
@@ -278,6 +282,7 @@ app.post("/admin/metodos-pagamento", exigirAdminAtivo, (req, res) => {
         tipo: tipoNovo,
         nome: nomeNovo,
         entidade: entidadeNova,
+        referencia: referenciaNova,
         chavePix: chavePixNova,
         numeroMbway: mbwayNovo,
         iban: ibanNovo,
@@ -300,6 +305,7 @@ app.post("/admin/metodos-pagamento", exigirAdminAtivo, (req, res) => {
     const nome = String(req.body[`nome_${m.id}`] || m.nome).trim();
     const tipo = String(req.body[`tipo_${m.id}`] || m.tipo || "transferencia").trim().toLowerCase();
     const entidade = String(req.body[`entidade_${m.id}`] || configAdmin.entidade || m.entidade).trim();
+    const referencia = String(req.body[`referencia_${m.id}`] ?? m.referencia ?? configAdmin.referenciaBase ?? "900123456").trim();
     const chavePix = String(req.body[`chavePix_${m.id}`] ?? m.chavePix ?? "").trim();
     const numeroMbway = String(req.body[`mbway_${m.id}`] ?? m.numeroMbway ?? "").trim();
     const iban = String(req.body[`iban_${m.id}`] ?? m.iban ?? "").trim();
@@ -311,6 +317,7 @@ app.post("/admin/metodos-pagamento", exigirAdminAtivo, (req, res) => {
       nome,
       tipo,
       entidade,
+      referencia,
       chavePix,
       numeroMbway,
       iban,
@@ -383,7 +390,7 @@ app.post("/admin/confirmar-pagamento/:codigoRecibo", exigirAdminAtivo, async (re
         : agora.getTime();
     const validoAte = new Date(baseMs + Number(compra.planoDias || 30) * 24 * 60 * 60 * 1000);
 
-    await Compra.findOneAndUpdate(
+    await Compra.updateOne(
       { _id: compra._id },
       {
         $set: {
@@ -394,7 +401,6 @@ app.post("/admin/confirmar-pagamento/:codigoRecibo", exigirAdminAtivo, async (re
           validoAte,
         },
       },
-      { new: true },
     );
 
     user.statusSubscricao = "ativo";

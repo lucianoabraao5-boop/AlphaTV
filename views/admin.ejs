@@ -418,22 +418,6 @@
         </div>
 
         <div class="comm-box">
-          <strong style="color:#38bdf8; font-size:0.9rem;">Entidade Geral & Série de Referência</strong>
-          <label class="comm-label">
-            Entidade Padrão:
-            <input type="text" name="entidade" value="<%= cfg.entidade || '21478' %>" style="width:100%; margin-top:4px;" />
-          </label>
-          <label class="comm-label">
-            Prefixo de Referência Automática:
-            <input type="text" name="referenciaBase" value="<%= cfg.referenciaBase || '900' %>" style="width:100%; margin-top:4px;" />
-          </label>
-          <div style="margin-top:auto;">
-            <button type="submit" class="btn btn-sm">Guardar Preços e Entidade</button>
-          </div>
-        </div>
-      </form>
-
-      <div class="comm-box">
         <strong style="color:#38bdf8; font-size:0.95rem;">Meios de Recebimento Disponibilizados ao Cliente (PIX, MB WAY, IBAN, Cartão)</strong>
 
         <form action="/admin/metodos-pagamento" method="POST">
@@ -446,6 +430,7 @@
                   <th>Método</th>
                   <th>Tipo</th>
                   <th>Entidade</th>
+                  <th>Referência</th>
                   <th>Chave PIX</th>
                   <th>Nº MB WAY</th>
                   <th>IBAN</th>
@@ -459,7 +444,7 @@
                       <input type="checkbox" name="ativo_<%= m.id %>" <%= m.ativo !== false ? "checked" : "" %> />
                     </td>
                     <td>
-                      <input type="text" name="nome_<%= m.id %>" value="<%= m.nome %>" style="width:155px;" />
+                      <input type="text" name="nome_<%= m.id %>" value="<%= m.nome %>" style="width:145px;" />
                     </td>
                     <td>
                       <select name="tipo_<%= m.id %>">
@@ -470,16 +455,19 @@
                       </select>
                     </td>
                     <td>
-                      <input type="text" name="entidade_<%= m.id %>" value="<%= m.entidade || cfg.entidade || '21478' %>" style="width:95px;" />
+                      <input type="text" name="entidade_<%= m.id %>" value="<%= m.entidade || cfg.entidade || '21478' %>" style="width:90px;" />
                     </td>
                     <td>
-                      <input type="text" name="chavePix_<%= m.id %>" value="<%= m.chavePix || '' %>" placeholder="Chave PIX" style="width:150px;" />
+                      <input type="text" name="referencia_<%= m.id %>" value="<%= m.referencia || cfg.referenciaBase || '900123456' %>" style="width:120px;" />
                     </td>
                     <td>
-                      <input type="text" name="mbway_<%= m.id %>" value="<%= m.numeroMbway || '' %>" placeholder="Ex: 912345678" style="width:125px;" />
+                      <input type="text" name="chavePix_<%= m.id %>" value="<%= m.chavePix || '' %>" placeholder="Chave PIX" style="width:140px;" />
                     </td>
                     <td>
-                      <input type="text" name="iban_<%= m.id %>" value="<%= m.iban || '' %>" placeholder="PT50..." style="width:185px;" />
+                      <input type="text" name="mbway_<%= m.id %>" value="<%= m.numeroMbway || '' %>" placeholder="Ex: 912345678" style="width:120px;" />
+                    </td>
+                    <td>
+                      <input type="text" name="iban_<%= m.id %>" value="<%= m.iban || '' %>" placeholder="PT50..." style="width:170px;" />
                     </td>
                     <td>
                       <button type="submit" name="acao" value="remover_<%= m.id %>" class="btn btn-danger btn-sm">Apagar</button>
@@ -493,6 +481,105 @@
             <button type="submit" class="btn btn-sm">Guardar e Disponibilizar Meios</button>
           </div>
         </form>
+
+        <form action="/admin/metodos-pagamento" method="POST" class="inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid #1e293b;">
+          <input type="hidden" name="acao" value="novo" />
+          <input type="text" name="novoNome" placeholder="Nome do método" required />
+          <select name="novoTipo">
+            <option value="pix">PIX</option>
+            <option value="mbway">MB WAY</option>
+            <option value="transferencia">Transferência (IBAN)</option>
+            <option value="cartao">Cartão</option>
+          </select>
+          <input type="text" name="novaEntidade" value="<%= cfg.entidade || '21478' %>" placeholder="Entidade" style="width:90px;" />
+          <input type="text" name="novaReferencia" value="<%= cfg.referenciaBase || '900123456' %>" placeholder="Referência" style="width:120px;" />
+          <input type="text" name="novaChavePix" placeholder="Chave PIX" style="width:130px;" />
+          <input type="text" name="novoMbway" placeholder="Nº MB WAY" style="width:115px;" />
+          <input type="text" name="novoIban" placeholder="IBAN" style="width:155px;" />
+          <button type="submit" class="btn btn-sm">+ Cadastrar Método</button>
+        </form>
+      </div><div class="comm-box">
+        <strong style="color:#38bdf8; font-size:0.95rem;">Meios de Recebimento Disponibilizados ao Cliente (PIX, MB WAY, IBAN, Cartão)</strong>
+
+        <form action="/admin/metodos-pagamento" method="POST">
+          <input type="hidden" name="acao" value="salvar" />
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Disponível</th>
+                  <th>Método</th>
+                  <th>Tipo</th>
+                  <th>Entidade</th>
+                  <th>Referência</th>
+                  <th>Chave PIX</th>
+                  <th>Nº MB WAY</th>
+                  <th>IBAN</th>
+                  <th>Remover</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% metodosSafe.forEach(function(m) { %>
+                  <tr>
+                    <td>
+                      <input type="checkbox" name="ativo_<%= m.id %>" <%= m.ativo !== false ? "checked" : "" %> />
+                    </td>
+                    <td>
+                      <input type="text" name="nome_<%= m.id %>" value="<%= m.nome %>" style="width:145px;" />
+                    </td>
+                    <td>
+                      <select name="tipo_<%= m.id %>">
+                        <option value="pix" <%= (m.tipo || m.id) === "pix" ? "selected" : "" %>>PIX</option>
+                        <option value="mbway" <%= (m.tipo || m.id) === "mbway" ? "selected" : "" %>>MB WAY</option>
+                        <option value="transferencia" <%= (m.tipo || m.id) === "transferencia" ? "selected" : "" %>>Transferência (IBAN)</option>
+                        <option value="cartao" <%= (m.tipo || m.id) === "cartao" ? "selected" : "" %>>Cartão</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input type="text" name="entidade_<%= m.id %>" value="<%= m.entidade || cfg.entidade || '21478' %>" style="width:90px;" />
+                    </td>
+                    <td>
+                      <input type="text" name="referencia_<%= m.id %>" value="<%= m.referencia || cfg.referenciaBase || '900123456' %>" style="width:120px;" />
+                    </td>
+                    <td>
+                      <input type="text" name="chavePix_<%= m.id %>" value="<%= m.chavePix || '' %>" placeholder="Chave PIX" style="width:140px;" />
+                    </td>
+                    <td>
+                      <input type="text" name="mbway_<%= m.id %>" value="<%= m.numeroMbway || '' %>" placeholder="Ex: 912345678" style="width:120px;" />
+                    </td>
+                    <td>
+                      <input type="text" name="iban_<%= m.id %>" value="<%= m.iban || '' %>" placeholder="PT50..." style="width:170px;" />
+                    </td>
+                    <td>
+                      <button type="submit" name="acao" value="remover_<%= m.id %>" class="btn btn-danger btn-sm">Apagar</button>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+          <div style="margin-top:10px;">
+            <button type="submit" class="btn btn-sm">Guardar e Disponibilizar Meios</button>
+          </div>
+        </form>
+
+        <form action="/admin/metodos-pagamento" method="POST" class="inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid #1e293b;">
+          <input type="hidden" name="acao" value="novo" />
+          <input type="text" name="novoNome" placeholder="Nome do método" required />
+          <select name="novoTipo">
+            <option value="pix">PIX</option>
+            <option value="mbway">MB WAY</option>
+            <option value="transferencia">Transferência (IBAN)</option>
+            <option value="cartao">Cartão</option>
+          </select>
+          <input type="text" name="novaEntidade" value="<%= cfg.entidade || '21478' %>" placeholder="Entidade" style="width:90px;" />
+          <input type="text" name="novaReferencia" value="<%= cfg.referenciaBase || '900123456' %>" placeholder="Referência" style="width:120px;" />
+          <input type="text" name="novaChavePix" placeholder="Chave PIX" style="width:130px;" />
+          <input type="text" name="novoMbway" placeholder="Nº MB WAY" style="width:115px;" />
+          <input type="text" name="novoIban" placeholder="IBAN" style="width:155px;" />
+          <button type="submit" class="btn btn-sm">+ Cadastrar Método</button>
+        </form>
+      </div>
 
         <form action="/admin/metodos-pagamento" method="POST" class="inline-form" style="margin-top:12px; padding-top:12px; border-top:1px solid #1e293b;">
           <input type="hidden" name="acao" value="novo" />
