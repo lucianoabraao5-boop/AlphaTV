@@ -41,8 +41,66 @@ function obterConfigGlobal(req) {
   );
 }
 
-const fs = require("fs");
-const path = require("path");
+function htmlFallbackIndex(mensagemErro) {
+  const erroHtml = mensagemErro
+    ? `<div style="background:#7f1d1d;color:#fecaca;padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:0.86rem;">${String(mensagemErro)}</div>`
+    : "";
+  return `<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlphaTV | Entrar</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#050811; color:#e2e8f0; font-family:Arial,Helvetica,sans-serif; padding:16px; }
+    .box { width:100%; max-width:400px; background:#0b1324; border:1px solid #1e293b; border-radius:12px; padding:24px; }
+    h1 { margin:0 0 18px 0; color:#38bdf8; font-size:1.35rem; }
+    label { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; font-size:0.85rem; color:#94a3b8; }
+    input { background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:0.92rem; }
+    button { width:100%; background:#0284c7; color:#fff; border:none; border-radius:8px; padding:11px; font-weight:700; font-size:0.92rem; cursor:pointer; margin-top:6px; }
+    button:hover { background:#0ea5e9; }
+    .links { margin-top:14px; display:flex; justify-content:space-between; font-size:0.84rem; }
+    .links a { color:#38bdf8; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>AlphaTV • Entrar</h1>
+    ${erroHtml}
+    <form action="/login" method="POST">
+      <label>E-mail <input type="email" name="email" required placeholder="seu@email.com" /></label>
+      <label>Palavra-passe <input type="password" name="senha" required placeholder="••••••••" /></label>
+      <button type="submit">Entrar</button>
+    </form>
+    <div class="links">
+      <a href="/cadastro">Criar conta</a>
+      <a href="/player">Abrir Player</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+function renderizarIndexSeguro(req, res, mensagemErro = null) {
+  const cfg = obterConfigGlobal(req);
+  const dadosView = {
+    erro: mensagemErro,
+    sucesso: null,
+    utilizador: null,
+    configAdmin: cfg,
+    planos: obterListaPlanos(cfg.precosPlanos),
+    moedasWise: MOEDAS_WISE,
+  };
+
+  return res.render("index", dadosView, (err, html) => {
+    if (err) {
+      console.error("Erro ao renderizar index.ejs:", err);
+      return res.status(200).send(htmlFallbackIndex(mensagemErro));
+    }
+    return res.status(200).send(html);
+  });
+}
 
 async function mostrarLogin(req, res) {
   try {
@@ -53,41 +111,19 @@ async function mostrarLogin(req, res) {
       return res.redirect("/player");
     }
 
-    const cfg = obterConfigGlobal(req);
-    const dadosView = {
-      erro:
-        req.query && req.query.expirado
-          ? "A sessão expirou por inatividade."
-          : null,
-      utilizador: null,
-      configAdmin: cfg,
-    };
-
-    const viewsDir = req.app?.get("views") || path.join(process.cwd(), "views");
-    const candidatos = ["login.ejs", "index.ejs", "entrar.ejs"];
-    const encontrado = candidatos.find((nome) =>
-      fs.existsSync(path.join(viewsDir, nome)),
-    );
-    const templateNome = encontrado
-      ? encontrado.replace(/\.ejs$/i, "")
-      : "login";
-
-    return res.render(templateNome, dadosView, (err, html) => {
-      if (err) {
-        console.error("Erro ao renderizar template de login:", err);
-        return res
-          .status(500)
-          .send("Erro ao renderizar ecrã de login: " + err.message);
-      }
-      return res.status(200).send(html);
-    });
+    const mensagemErro =
+      req.query && req.query.expirado
+        ? "A sessão expirou por inatividade."
+        : null;
+    return renderizarIndexSeguro(req, res, mensagemErro);
   } catch (erro) {
     console.error("Erro em mostrarLogin:", erro);
     return res
-      .status(500)
-      .send("Erro ao abrir ecrã de entrada: " + erro.message);
+      .status(200)
+      .send(htmlFallbackIndex("Erro ao carregar ecrã de entrada."));
   }
 }
+
 async function processarLogin(req, res) {
   try {
     const email = String(req.body.email || "")
@@ -96,14 +132,16 @@ async function processarLogin(req, res) {
     const senha = String(req.body.senha || "");
 
     if (!email || !senha) {
-      return res.render("login", {
-        erro: "Preencha o e-mail e a palavra-passe.",
-      });
+      return renderizarIndexSeguro(
+        req,
+        res,
+        "Preencha o e-mail e a palavra-passe.",
+      );
     }
 
     const user = await User.findOne({ email });
     if (!user) {
-      return res.render("login", { erro: "Credenciais inválidas." });
+      return renderizarIndexSeguro(req, res, "Credenciais inválidas.");
     }
 
     const senhaValida =
@@ -112,7 +150,7 @@ async function processarLogin(req, res) {
         : String(user.senha || user.password || "") === senha;
 
     if (!senhaValida) {
-      return res.render("login", { erro: "Credenciais inválidas." });
+      return renderizarIndexSeguro(req, res, "Credenciais inválidas.");
     }
 
     req.session.utilizador = {
@@ -130,13 +168,16 @@ async function processarLogin(req, res) {
     return res.redirect("/player");
   } catch (erro) {
     console.error("Erro em processarLogin:", erro);
-    return res.render("login", { erro: "Erro ao iniciar sessão." });
+    return renderizarIndexSeguro(req, res, "Erro ao iniciar sessão.");
   }
 }
 
 async function mostrarCadastro(req, res) {
   try {
-    return res.render("cadastro", { erro: null });
+    return res.render("cadastro", {
+      erro: null,
+      configAdmin: obterConfigGlobal(req),
+    });
   } catch (erro) {
     console.error("Erro em mostrarCadastro:", erro);
     return res.status(500).send("Erro ao abrir ecrã de registo.");
@@ -154,6 +195,7 @@ async function processarCadastro(req, res) {
     if (!nome || !email || !senha) {
       return res.render("cadastro", {
         erro: "Preencha nome, e-mail e palavra-passe.",
+        configAdmin: obterConfigGlobal(req),
       });
     }
 
@@ -161,6 +203,7 @@ async function processarCadastro(req, res) {
     if (existente) {
       return res.render("cadastro", {
         erro: "Já existe uma conta com este e-mail.",
+        configAdmin: obterConfigGlobal(req),
       });
     }
 
@@ -185,7 +228,10 @@ async function processarCadastro(req, res) {
     return res.redirect("/player");
   } catch (erro) {
     console.error("Erro em processarCadastro:", erro);
-    return res.render("cadastro", { erro: "Erro ao criar conta." });
+    return res.render("cadastro", {
+      erro: "Erro ao criar conta.",
+      configAdmin: obterConfigGlobal(req),
+    });
   }
 }
 
@@ -202,11 +248,13 @@ async function recuperarConta(req, res) {
       .trim()
       .toLowerCase();
     const user = await User.findOne({ email });
-    return res.render("login", {
-      erro: user
+    return renderizarIndexSeguro(
+      req,
+      res,
+      user
         ? "Pedido de recuperação registado para este e-mail."
         : "Se o e-mail existir no sistema, receberá as instruções.",
-    });
+    );
   } catch (erro) {
     console.error("Erro em recuperarConta:", erro);
     return res.redirect("/");
