@@ -41,6 +41,9 @@ function obterConfigGlobal(req) {
   );
 }
 
+const fs = require("fs");
+const path = require("path");
+
 async function mostrarLogin(req, res) {
   try {
     if (req.session && req.session.utilizador && req.session.utilizador.id) {
@@ -50,18 +53,41 @@ async function mostrarLogin(req, res) {
       return res.redirect("/player");
     }
 
-    return res.render("login", {
+    const cfg = obterConfigGlobal(req);
+    const dadosView = {
       erro:
         req.query && req.query.expirado
           ? "A sessão expirou por inatividade."
           : null,
+      utilizador: null,
+      configAdmin: cfg,
+    };
+
+    const viewsDir = req.app?.get("views") || path.join(process.cwd(), "views");
+    const candidatos = ["login.ejs", "index.ejs", "entrar.ejs"];
+    const encontrado = candidatos.find((nome) =>
+      fs.existsSync(path.join(viewsDir, nome)),
+    );
+    const templateNome = encontrado
+      ? encontrado.replace(/\.ejs$/i, "")
+      : "login";
+
+    return res.render(templateNome, dadosView, (err, html) => {
+      if (err) {
+        console.error("Erro ao renderizar template de login:", err);
+        return res
+          .status(500)
+          .send("Erro ao renderizar ecrã de login: " + err.message);
+      }
+      return res.status(200).send(html);
     });
   } catch (erro) {
     console.error("Erro em mostrarLogin:", erro);
-    return res.status(500).send("Erro ao abrir ecrã de entrada.");
+    return res
+      .status(500)
+      .send("Erro ao abrir ecrã de entrada: " + erro.message);
   }
 }
-
 async function processarLogin(req, res) {
   try {
     const email = String(req.body.email || "")
