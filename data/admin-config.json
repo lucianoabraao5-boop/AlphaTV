@@ -1,0 +1,64 @@
+{
+  "whatsapp": "",
+  "telegram": "",
+  "entidade": "21478",
+  "referenciaBase": "900",
+  "precosPlanos": {
+    "30": 9.99,
+    "60": 17.99,
+    "90": 24.99,
+    "180": 44.99,
+    "270": 64.99,
+    "360": 79.99
+  },
+  "metodosPagamento": [
+    {
+      "id": "pix",
+      "tipo": "pix",
+      "nome": "PIX",
+      "entidade": "21478",
+      "chavePix": "",
+      "numeroMbway": "",
+      "iban": "",
+      "detalhe": "Chave PIX configurada pelo administrador",
+      "ativo": true,
+      "referencia": "900123456"
+    },
+    {
+      "id": "mbway",
+      "tipo": "mbway",
+      "nome": "MB WAY",
+      "entidade": "21478",
+      "chavePix": "",
+      "numeroMbway": "",
+      "iban": "",
+      "detalhe": "Entidade, referência e número MB WAY",
+      "ativo": true,
+      "referencia": "900123456"
+    },
+    {
+      "id": "transferencia",
+      "tipo": "transferencia",
+      "nome": "Transferência Bancária",
+      "entidade": "21478",
+      "chavePix": "",
+      "numeroMbway": "",
+      "iban": "",
+      "detalhe": "Transferência bancária via IBAN",
+      "ativo": true,
+      "referencia": "900123456"
+    },
+    {
+      "id": "cartao",
+      "tipo": "cartao",
+      "nome": "Cartão de Crédito / Débito",
+      "entidade": "21478",
+      "chavePix": "",
+      "numeroMbway": "",
+      "iban": "",
+      "detalhe": "Cadastro completo dos dados do cartão",
+      "ativo": true,
+      "referencia": "900123456"
+    }
+  ]
+}

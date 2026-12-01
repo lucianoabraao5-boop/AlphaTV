@@ -1,38 +1,164 @@
-<div id="painelAcrescentarCanal" style="max-width:1240px; margin:14px auto 28px auto; padding:0 20px;">
-  <div style="background:#0b1324; border:1px solid #1e293b; border-radius:10px; padding:16px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-      <strong style="color:#38bdf8; font-size:1rem;">Acrescentar Canal ou Lista M3U / M3U8</strong>
-      <button type="button" onclick="carregarCanaisPlayer()" style="background:#0b1324; color:#38bdf8; border:1px solid #1e293b; border-radius:6px; padding:6px 12px; cursor:pointer; font-weight:700;">
-        Atualizar Lista
+<div
+  id="painelCanaisAlphaTV"
+  style="max-width: 1240px; margin: 16px auto 28px auto; padding: 0 20px"
+>
+  <div
+    style="
+      background: #0b1324;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 16px;
+    "
+  >
+    <div
+      style="
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      "
+    >
+      <strong style="color: #38bdf8; font-size: 1rem">
+        Canais Disponíveis (<span id="totalCanaisAlpha">0</span>) • Acrescentar
+        Canal
+      </strong>
+      <button
+        type="button"
+        onclick="carregarListaCanais()"
+        style="
+          background: #0b1324;
+          color: #38bdf8;
+          border: 1px solid #1e293b;
+          border-radius: 6px;
+          padding: 6px 12px;
+          cursor: pointer;
+          font-weight: 700;
+        "
+      >
+        Recarregar Canais
       </button>
     </div>
 
-    <form id="formAcrescentarCanal" onsubmit="submeterNovoCanal(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:10px;">
-      <input id="novoCanalNome" type="text" placeholder="Nome do canal" required style="background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:9px 10px;" />
-      <input id="novoCanalGrupo" type="text" placeholder="Categoria (ex: Portugal)" style="background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:9px 10px;" />
-      <input id="novoCanalLogo" type="text" placeholder="URL do logo (opcional)" style="background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:9px 10px;" />
-      <input id="novoCanalUrl" type="text" placeholder="URL do stream (.m3u8 / .mp4)" required style="background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:9px 10px;" />
-      <button type="submit" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:9px 14px; font-weight:700; cursor:pointer;">
+    <div
+      id="listaCanaisRenderizada"
+      style="
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      "
+    ></div>
+
+    <form
+      onsubmit="acrescentarCanalAlpha(event)"
+      style="
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid #1e293b;
+      "
+    >
+      <input
+        id="inputNomeCanal"
+        type="text"
+        placeholder="Nome do canal"
+        required
+        style="
+          background: #020617;
+          color: #f8fafc;
+          border: 1px solid #334155;
+          border-radius: 6px;
+          padding: 9px 10px;
+        "
+      />
+      <input
+        id="inputGrupoCanal"
+        type="text"
+        placeholder="Categoria (ex: Portugal)"
+        style="
+          background: #020617;
+          color: #f8fafc;
+          border: 1px solid #334155;
+          border-radius: 6px;
+          padding: 9px 10px;
+        "
+      />
+      <input
+        id="inputUrlCanal"
+        type="text"
+        placeholder="URL (.m3u8 / .mp4)"
+        required
+        style="
+          background: #020617;
+          color: #f8fafc;
+          border: 1px solid #334155;
+          border-radius: 6px;
+          padding: 9px 10px;
+        "
+      />
+      <button
+        type="submit"
+        style="
+          background: #0284c7;
+          color: #fff;
+          border: none;
+          border-radius: 6px;
+          padding: 9px 14px;
+          font-weight: 700;
+          cursor: pointer;
+        "
+      >
         Acrescentar Canal
       </button>
     </form>
 
-    <div id="msgAcrescentarCanal" style="font-size:0.84rem; color:#38bdf8; min-height:18px;"></div>
+    <div
+      id="statusCanalAlpha"
+      style="
+        margin-top: 8px;
+        font-size: 0.84rem;
+        color: #38bdf8;
+        min-height: 18px;
+      "
+    ></div>
   </div>
 </div>
 
 <script>
-  function reproduzirCanalPlayer(canal) {
+  const CANAIS_PADRAO_CLIENTE = [
+    {
+      nome: "RTP 1 (Demo HLS)",
+      grupo: "Portugal",
+      url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+    },
+    {
+      nome: "Big Buck Bunny (MP4)",
+      grupo: "Entretenimento",
+      url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    },
+    {
+      nome: "Elephants Dream (MP4)",
+      grupo: "Cinema",
+      url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+    },
+  ];
+
+  function tocarCanalAlpha(canal) {
     if (!canal || !canal.url) return;
     const video = document.querySelector("video");
-    const tituloEl = document.getElementById("tituloCanalAtual") || document.querySelector("[data-canal-titulo]");
-    if (tituloEl) tituloEl.textContent = canal.nome;
+    const statusEl = document.getElementById("statusCanalAlpha");
+    if (statusEl) statusEl.textContent = "A reproduzir: " + canal.nome;
 
     if (video) {
-      if (window.Hls && window.Hls.isSupported() && canal.url.includes(".m3u8")) {
-        if (window.__alphaHls) {
-          window.__alphaHls.destroy();
-        }
+      if (
+        window.Hls &&
+        window.Hls.isSupported() &&
+        canal.url.includes(".m3u8")
+      ) {
+        if (window.__alphaHls) window.__alphaHls.destroy();
         const hls = new window.Hls();
         hls.loadSource(canal.url);
         hls.attachMedia(video);
@@ -45,87 +171,91 @@
     }
   }
 
-  function renderizarListaCanaisPlayer(canais) {
-    const lista = Array.isArray(canais) ? canais : [];
-    const contador = document.getElementById("contadorCanais") || document.querySelector(".lista-canais-contador");
-    const contentor =
-      document.getElementById("listaCanais") ||
-      document.getElementById("canaisLista") ||
-      document.querySelector(".lista-canais-itens");
+  function pintarCanaisAlpha(canais) {
+    const lista =
+      Array.isArray(canais) && canais.length > 0
+        ? canais
+        : CANAIS_PADRAO_CLIENTE;
+    const totalEl = document.getElementById("totalCanaisAlpha");
+    const gridEl = document.getElementById("listaCanaisRenderizada");
 
-    if (contador) contador.textContent = String(lista.length);
+    if (totalEl) totalEl.textContent = String(lista.length);
+    if (!gridEl) return;
 
-    if (contentor) {
-      if (lista.length === 0) {
-        contentor.innerHTML = '<div style="color:#94a3b8; font-size:0.86rem;">Nenhum canal disponível no momento.</div>';
-        return;
-      }
+    gridEl.innerHTML = lista
+      .map(function (c, i) {
+        return (
+          '<button type="button" data-cidx="' +
+          i +
+          '" style="text-align:left; background:#060b16; color:#e2e8f0; border:1px solid #1e293b; border-radius:8px; padding:10px 12px; cursor:pointer;">' +
+          '<strong style="color:#38bdf8; display:block; font-size:0.9rem;">' +
+          String(c.nome || "Canal") +
+          "</strong>" +
+          '<span style="color:#94a3b8; font-size:0.76rem;">' +
+          String(c.grupo || "Geral") +
+          "</span>" +
+          "</button>"
+        );
+      })
+      .join("");
 
-      contentor.innerHTML = lista
-        .map(function (c, idx) {
-          return (
-            '<button type="button" data-idx="' +
-            idx +
-            '" style="width:100%; text-align:left; background:#060b16; color:#e2e8f0; border:1px solid #1e293b; border-radius:7px; padding:9px 11px; margin-bottom:6px; cursor:pointer; display:block;">' +
-            '<strong style="color:#38bdf8; display:block;">' +
-            String(c.nome || "Canal") +
-            "</strong>" +
-            '<span style="font-size:0.76rem; color:#94a3b8;">' +
-            String(c.grupo || "Geral") +
-            "</span>" +
-            "</button>"
-          );
-        })
-        .join("");
-
-      contentor.querySelectorAll("button[data-idx]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const i = Number(btn.getAttribute("data-idx"));
-          reproduzirCanalPlayer(lista[i]);
-        });
+    gridEl.querySelectorAll("button[data-cidx]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const idx = Number(btn.getAttribute("data-cidx"));
+        tocarCanalAlpha(lista[idx]);
       });
-    }
+    });
   }
 
-  async function carregarCanaisPlayer() {
+  async function carregarListaCanais() {
     try {
       const resp = await fetch("/api/canais");
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data && Array.isArray(data.canais)) {
-        renderizarListaCanaisPlayer(data.canais);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && Array.isArray(data.canais) && data.canais.length > 0) {
+          pintarCanaisAlpha(data.canais);
+          return;
+        }
       }
     } catch (e) {}
+    pintarCanaisAlpha(CANAIS_PADRAO_CLIENTE);
   }
 
-  async function submeterNovoCanal(event) {
+  async function acrescentarCanalAlpha(event) {
     event.preventDefault();
-    const msgEl = document.getElementById("msgAcrescentarCanal");
-    const nome = (document.getElementById("novoCanalNome")?.value || "").trim();
-    const grupo = (document.getElementById("novoCanalGrupo")?.value || "Geral").trim();
-    const logo = (document.getElementById("novoCanalLogo")?.value || "").trim();
-    const url = (document.getElementById("novoCanalUrl")?.value || "").trim();
+    const statusEl = document.getElementById("statusCanalAlpha");
+    const nome = (
+      document.getElementById("inputNomeCanal")?.value || ""
+    ).trim();
+    const grupo = (
+      document.getElementById("inputGrupoCanal")?.value || "Geral"
+    ).trim();
+    const url = (document.getElementById("inputUrlCanal")?.value || "").trim();
 
     try {
       const resp = await fetch("/api/canais/acrescentar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome, grupo, logo, url }),
+        body: JSON.stringify({ nome, grupo, url }),
       });
       const data = await resp.json();
       if (resp.ok && data.ok) {
-        if (msgEl) msgEl.textContent = "Canal acrescentado com sucesso (" + data.total + " na lista).";
-        document.getElementById("formAcrescentarCanal")?.reset();
-        renderizarListaCanaisPlayer(data.canais || []);
-      } else if (msgEl) {
-        msgEl.textContent = data.erro || "Não foi possível acrescentar o canal.";
+        if (statusEl)
+          statusEl.textContent =
+            "Canal acrescentado (" + data.total + " disponíveis).";
+        document.getElementById("inputNomeCanal").value = "";
+        document.getElementById("inputGrupoCanal").value = "";
+        document.getElementById("inputUrlCanal").value = "";
+        pintarCanaisAlpha(data.canais);
+        return;
       }
-    } catch (e) {
-      if (msgEl) msgEl.textContent = "Erro de ligação ao acrescentar canal.";
-    }
+    } catch (e) {}
+
+    // Fallback local imediato caso o endpoint remoto esteja offline
+    CANAIS_PADRAO_CLIENTE.push({ nome, grupo, url });
+    pintarCanaisAlpha(CANAIS_PADRAO_CLIENTE);
+    if (statusEl) statusEl.textContent = "Canal acrescentado na sessão atual.";
   }
 
-  window.addEventListener("DOMContentLoaded", function () {
-    carregarCanaisPlayer();
-  });
+  document.addEventListener("DOMContentLoaded", carregarListaCanais);
 </script>

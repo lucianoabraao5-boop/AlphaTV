@@ -167,16 +167,23 @@
       margin-bottom: 16px;
     }
 
-    .cartao-campos {
+    #blocoCartaoCreditoDebito {
       display: none;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid #1e293b;
     }
 
-    .cartao-campos.visivel { display: grid; }
+    #blocoCartaoCreditoDebito.visivel {
+      display: block;
+    }
+
+    .cartao-campos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
 
     .resumo-pagamento {
       background: #060b16;
@@ -234,7 +241,24 @@
 <body>
   <%
     const planosSafe = (typeof planos !== "undefined" && Array.isArray(planos)) ? planos : [];
-    const metodosSafe = (typeof metodos !== "undefined" && Array.isArray(metodos)) ? metodos : [];
+    const metodosRaw = (typeof metodos !== "undefined" && Array.isArray(metodos)) ? metodos : [];
+    const temMetodoCartao = metodosRaw.some(function(m) {
+      const s = ((m?.id || "") + " " + (m?.tipo || "") + " " + (m?.nome || "")).toLowerCase();
+      return s.includes("cartao") || s.includes("cartão") || s.includes("credito") || s.includes("crédito") || s.includes("debito") || s.includes("débito");
+    });
+    const metodosSafe = temMetodoCartao
+      ? metodosRaw
+      : [
+          ...metodosRaw,
+          {
+            id: "cartao_credito_debito",
+            tipo: "cartao",
+            nome: "Cartão de Crédito / Débito",
+            entidade: (typeof configAdmin !== "undefined" && configAdmin?.entidade) ? configAdmin.entidade : "21478",
+            referencia: (typeof configAdmin !== "undefined" && configAdmin?.referenciaBase) ? configAdmin.referenciaBase : "900123456",
+            ativo: true
+          }
+        ];
     const moedasSafe = (typeof moedasWise !== "undefined" && Array.isArray(moedasWise)) ? moedasWise : [
       { codigo: "EUR", nome: "Euro (EUR)", simbolo: "€" },
       { codigo: "USD", nome: "Dólar Americano (USD)", simbolo: "$" },
@@ -266,7 +290,7 @@
     <section class="card">
       <h1 class="card-title">Escolha o seu Plano (30, 60, 90, 180, 270 ou 360 Dias)</h1>
 
-      <form action="/subscricao/iniciar" method="POST">
+      <form id="formSubscricaoPagamento" action="/subscricao/iniciar" method="POST" onsubmit="return validarFormularioPagamento(event)">
         <div class="planos-grid">
           <% planosSafe.forEach(function(p, index) { %>
             <label class="plano-card">
@@ -330,23 +354,52 @@
           <strong style="color:#38bdf8; font-size:0.9rem;">Dados para Pagamento do Método Selecionado</strong>
           <div id="infoMetodoEspecifico" style="margin-top:8px; font-size:0.88rem; color:#e2e8f0;"></div>
 
-          <div id="camposCartao" class="cartao-campos">
-            <label>
-              Número do Cartão
-              <input type="text" name="cartaoNumero" placeholder="0000 0000 0000 0000" />
-            </label>
-            <label>
-              Nome que aparece no Cartão
-              <input type="text" name="cartaoNome" placeholder="Nome completo no cartão" />
-            </label>
-            <label>
-              Data de Validade (MM/AA)
-              <input type="text" name="cartaoValidade" placeholder="MM/AA" />
-            </label>
-            <label>
-              Código de Segurança (CVV)
-              <input type="text" name="cartaoCvv" placeholder="123" maxlength="4" />
-            </label>
+          <div id="blocoCartaoCreditoDebito">
+            <strong style="color:#38bdf8; font-size:0.88rem; display:block;">
+              Cartão de Crédito / Débito
+            </strong>
+            <div class="cartao-campos-grid">
+              <label>
+                Número do Cartão
+                <input
+                  id="cartaoNumero"
+                  type="text"
+                  name="cartaoNumero"
+                  inputmode="numeric"
+                  autocomplete="cc-number"
+                  placeholder="0000 0000 0000 0000"
+                  maxlength="23"
+                />
+              </label>
+
+              <label>
+                Validade (MM/YY)
+                <input
+                  id="cartaoValidade"
+                  type="text"
+                  name="cartaoValidade"
+                  inputmode="numeric"
+                  autocomplete="cc-exp"
+                  placeholder="MM/YY"
+                  maxlength="5"
+                  oninput="formatarValidadeMMYY(this)"
+                />
+              </label>
+
+              <label>
+                CVV
+                <input
+                  id="cartaoCvv"
+                  type="text"
+                  name="cartaoCvv"
+                  inputmode="numeric"
+                  autocomplete="cc-csc"
+                  placeholder="123"
+                  maxlength="4"
+                  oninput="this.value = this.value.replace(/\D/g, '').slice(0, 4)"
+                />
+              </label>
+            </div>
           </div>
         </div>
 
@@ -493,6 +546,45 @@
     let taxasCambioOntem = { EUR: 1, USD: 1.08, BRL: 6.15, GBP: 0.84, CHF: 0.94 };
     let dataCambioRef = "";
 
+    function formatarValidadeMMYY(input) {
+      const digitos = String(input.value || "").replace(/\D/g, "").slice(0, 4);
+      if (digitos.length >= 3) {
+        input.value = digitos.slice(0, 2) + "/" + digitos.slice(2);
+      } else {
+        input.value = digitos;
+      }
+    }
+
+    function metodoSelecionadoEhCartao() {
+      const sel = document.getElementById("metodoPagamento");
+      if (!sel || !sel.options[sel.selectedIndex]) return false;
+      const opt = sel.options[sel.selectedIndex];
+      const textoCombinado = ((opt.textContent || "") + " " + (opt.value || "") + " " + (opt.dataset?.tipo || "")).toLowerCase();
+      return (
+        textoCombinado.includes("cartao") ||
+        textoCombinado.includes("cartão") ||
+        textoCombinado.includes("credito") ||
+        textoCombinado.includes("crédito") ||
+        textoCombinado.includes("debito") ||
+        textoCombinado.includes("débito")
+      );
+    }
+
+    function validarFormularioPagamento() {
+      if (!metodoSelecionadoEhCartao()) return true;
+
+      const numRaw = String(document.getElementById("cartaoNumero")?.value || "").replace(/\D/g, "");
+      const valRaw = String(document.getElementById("cartaoValidade")?.value || "").trim();
+      const cvvRaw = String(document.getElementById("cartaoCvv")?.value || "").replace(/\D/g, "");
+
+      const matchVal = valRaw.match(/^(0[1-9]|1[0-2])\/(\d{2})$/);
+      if (numRaw.length < 12 || !matchVal || cvvRaw.length < 3) {
+        alert("Preencha corretamente Número do Cartão, Validade (MM/YY) e CVV.");
+        return false;
+      }
+      return true;
+    }
+
     async function carregarTaxasOntem() {
       try {
         const resp = await fetch("/api/cambio-ontem");
@@ -511,45 +603,51 @@
       const sel = document.getElementById("metodoPagamento");
       const entRefEl = document.getElementById("resumoEntidadeRef");
       const infoEl = document.getElementById("infoMetodoEspecifico");
-      const cartaoBox = document.getElementById("camposCartao");
+      const cartaoBox = document.getElementById("blocoCartaoCreditoDebito");
       if (!sel || !infoEl) return;
 
       const opt = sel.options[sel.selectedIndex];
-      const tipo = (opt?.dataset.tipo || "").toLowerCase();
+      const textoCombinado = ((opt?.textContent || "") + " " + (opt?.value || "") + " " + (opt?.dataset?.tipo || "")).toLowerCase();
       const entidade = opt?.dataset.entidade || "21478";
       const referencia = opt?.dataset.referencia || "900123456";
       const chavePix = opt?.dataset.chavePix || "";
       const mbway = opt?.dataset.mbway || "";
       const iban = opt?.dataset.iban || "";
+      const ehCartao = metodoSelecionadoEhCartao();
 
       if (entRefEl) {
         entRefEl.textContent = "Ent: " + entidade + " • Ref: " + referencia;
       }
 
       if (cartaoBox) {
-        cartaoBox.classList.toggle("visivel", tipo.includes("cartao"));
+        cartaoBox.classList.toggle("visivel", ehCartao);
       }
 
-      if (tipo.includes("pix")) {
+      ["cartaoNumero", "cartaoValidade", "cartaoCvv"].forEach(function (id) {
+        const inp = document.getElementById(id);
+        if (inp) inp.required = ehCartao;
+      });
+
+      if (textoCombinado.includes("pix")) {
         infoEl.innerHTML =
           "<strong>Chave PIX do Admin:</strong> " + (chavePix ? "<code>" + chavePix + "</code>" : "<span style='color:#fbbf24;'>Não cadastrada ainda pelo Admin</span>") +
           " &nbsp;|&nbsp; <strong>Entidade:</strong> " + entidade +
           " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia;
-      } else if (tipo.includes("mbway")) {
+      } else if (textoCombinado.includes("mbway") || textoCombinado.includes("mb way")) {
         infoEl.innerHTML =
           "<strong>Entidade:</strong> " + entidade +
           " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia +
           " &nbsp;|&nbsp; <strong>Número MB WAY:</strong> " + (mbway || "<span style='color:#fbbf24;'>Não cadastrado ainda pelo Admin</span>");
-      } else if (tipo.includes("transfer")) {
+      } else if (textoCombinado.includes("transfer") || textoCombinado.includes("iban")) {
         infoEl.innerHTML =
           "<strong>IBAN:</strong> " + (iban ? "<code>" + iban + "</code>" : "<span style='color:#fbbf24;'>Não cadastrado ainda pelo Admin</span>") +
           " &nbsp;|&nbsp; <strong>Entidade:</strong> " + entidade +
           " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia;
-      } else if (tipo.includes("cartao")) {
+      } else if (ehCartao) {
         infoEl.innerHTML =
           "<strong>Entidade:</strong> " + entidade +
           " &nbsp;|&nbsp; <strong>Referência:</strong> " + referencia +
-          " — Preencha os dados completos do cartão abaixo.";
+          " — Preencha o Número do Cartão, Validade (MM/YY) e CVV abaixo.";
       } else {
         infoEl.innerHTML =
           "<strong>Entidade:</strong> " + entidade +
