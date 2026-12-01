@@ -5,12 +5,26 @@ const express = require("express");
 const router = express.Router();
 
 const CANAIS_DIR = path.join(__dirname, "..", "canais");
+const MY_IPTV_DIR = path.join(CANAIS_DIR, "my-iptv-channels");
 const CANAIS_CUSTOM_FILE = path.join(CANAIS_DIR, "canais-adicionados.json");
 
 function garantirPastaCanais() {
   if (!fs.existsSync(CANAIS_DIR)) {
     fs.mkdirSync(CANAIS_DIR, { recursive: true });
   }
+}
+
+function normalizarCanal(item, indiceFallback = 0) {
+  if (!item || typeof item !== "object") return null;
+  const url = String(item.url || item.stream || item.uri || item.link || "").trim();
+  if (!url) return null;
+
+  return {
+    nome: String(item.nome || item.name || item.title || `Canal ${indiceFallback + 1}`).trim(),
+    grupo: String(item.grupo || item.group || item.categoria || item.category || "Geral").trim(),
+    logo: String(item.logo || item.tvgLogo || item.tvg_logo || item.image || "").trim(),
+    url,
+  };
 }
 
 function parseConteudoM3U(conteudo) {
@@ -54,9 +68,34 @@ function parseConteudoM3U(conteudo) {
   return canais;
 }
 
-function lerCanaisDaPasta() {
-  garantirPastaCanais();
+function lerModuloMyIptvChannels() {
+  if (!fs.existsSync(MY_IPTV_DIR)) return [];
+
+  try {
+    delete require.cache[require.resolve(MY_IPTV_DIR)];
+    const modulo = require(MY_IPTV_DIR);
+    const bruto = Array.isArray(modulo)
+      ? modulo
+      : Array.isArray(modulo?.canais)
+        ? modulo.canais
+        : Array.isArray(modulo?.channels)
+          ? modulo.channels
+          : typeof modulo?.getChannels === "function"
+            ? modulo.getChannels()
+            : typeof modulo?.obterCanais === "function"
+              ? modulo.obterCanais()
+              : [];
+
+    return bruto.map((item, idx) => normalizarCanal(item, idx)).filter(Boolean);
+  } catch (e) {
+    // Se não for um módulo JS exportável (ex.: pasta só com .m3u/.json), segue para leitura de ficheiros
+    return [];
+  }
+}
+
+function lerFicheirosDePasta(pasta) {
   const resultado = [];
+  if (!fs.existsSync(pasta)) return resultado;
 
   function percorrer(dirAtual) {
     const entradas = fs.readdirSync(dirAtual, { withFileTypes: true });
@@ -69,35 +108,52 @@ function lerCanaisDaPasta() {
         try {
           if (ext === ".json") {
             const raw = JSON.parse(fs.readFileSync(caminhoCompleto, "utf8"));
-            const lista = Array.isArray(raw) ? raw : Array.isArray(raw.canais) ? raw.canais : [];
-            for (const item of lista) {
-              if (item && (item.url || item.stream)) {
-                resultado.push({
-                  nome: item.nome || item.name || "Canal",
-                  grupo: item.grupo || item.group || "Geral",
-                  logo: item.logo || item.tvgLogo || "",
-                  url: item.url || item.stream,
-                });
-              }
-            }
+            const lista = Array.isArray(raw)
+              ? raw
+              : Array.isArray(raw?.canais)
+                ? raw.canais
+                : Array.isArray(raw?.channels)
+                  ? raw.channels
+                  : [];
+            lista.forEach((item, idx) => {
+              const normalizado = normalizarCanal(item, idx);
+              if (normalizado) resultado.push(normalizado);
+            });
           } else if (ext === ".m3u" || ext === ".m3u8" || ext === ".txt") {
             const texto = fs.readFileSync(caminhoCompleto, "utf8");
             resultado.push(...parseConteudoM3U(texto));
           }
         } catch (e) {
-          // Ignora ficheiro mal formatado sem travar a rota
+          // Ignora ficheiro inválido para não quebrar a rota
         }
       }
     }
   }
 
-  percorrer(CANAIS_DIR);
+  percorrer(pasta);
   return resultado;
+}
+
+function obterTodosCanais() {
+  garantirPastaCanais();
+
+  const deModulo = lerModuloMyIptvChannels();
+  const deFicheiros = lerFicheirosDePasta(CANAIS_DIR);
+
+  // Evita duplicados pelo URL mantendo a ordem
+  const mapa = new Map();
+  [...deModulo, ...deFicheiros].forEach((canal) => {
+    if (canal && canal.url && !mapa.has(canal.url)) {
+      mapa.set(canal.url, canal);
+    }
+  });
+
+  return Array.from(mapa.values());
 }
 
 router.get("/api/canais", (req, res) => {
   try {
-    const canais = lerCanaisDaPasta();
+    const canais = obterTodosCanais();
     return res.json({ ok: true, total: canais.length, canais });
   } catch (e) {
     return res.status(500).json({ ok: false, erro: "Erro ao ler canais.", canais: [] });
@@ -122,12 +178,8 @@ router.post("/api/canais/acrescentar", (req, res) => {
     }
 
     if (url && String(url).trim()) {
-      novosCanais.push({
-        nome: String(nome || "Novo Canal").trim() || "Novo Canal",
-        grupo: String(grupo || "Geral").trim() || "Geral",
-        logo: String(logo || "").trim(),
-        url: String(url).trim(),
-      });
+      const canalUnitario = normalizarCanal({ nome, grupo, logo, url }, existentes.length);
+      if (canalUnitario) novosCanais.push(canalUnitario);
     }
 
     if (novosCanais.length === 0) {
@@ -137,7 +189,7 @@ router.post("/api/canais/acrescentar", (req, res) => {
     const atualizados = [...existentes, ...novosCanais];
     fs.writeFileSync(CANAIS_CUSTOM_FILE, JSON.stringify(atualizados, null, 2), "utf8");
 
-    const todos = lerCanaisDaPasta();
+    const todos = obterTodosCanais();
     return res.json({ ok: true, total: todos.length, canais: todos });
   } catch (e) {
     return res.status(500).json({ ok: false, erro: "Erro ao acrescentar canal." });
