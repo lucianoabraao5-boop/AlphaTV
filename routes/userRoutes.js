@@ -33,7 +33,28 @@ router.post(
 router.get("/logout", garantirHandler(userController.logout, "logout"));
 router.post("/logout", garantirHandler(userController.logout, "logout"));
 
-// Recuperação de conta / PIN / Código promocional
+// Recuperação de senha e conta (GET + POST)
+router.get(
+  "/recuperar-senha",
+  garantirHandler(
+    userController.mostrarRecuperarSenha,
+    "mostrarRecuperarSenha",
+  ),
+);
+router.post(
+  "/recuperar-senha",
+  garantirHandler(
+    userController.processarRecuperarSenha,
+    "processarRecuperarSenha",
+  ),
+);
+router.get(
+  "/recuperar-conta",
+  garantirHandler(
+    userController.mostrarRecuperarSenha,
+    "mostrarRecuperarSenha",
+  ),
+);
 router.post(
   "/recuperar-conta",
   garantirHandler(userController.recuperarConta, "recuperarConta"),
@@ -42,6 +63,8 @@ router.post(
   "/redefinir-senha",
   garantirHandler(userController.redefinirSenha, "redefinirSenha"),
 );
+
+// PIN / Código promocional
 router.post(
   "/pin/definir",
   garantirHandler(userController.definirPin, "definirPin"),

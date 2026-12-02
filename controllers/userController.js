@@ -1,15 +1,127 @@
-const User = require("../models/User");
-const Compra = require("../models/Compra");
-const {
-  METODOS_PAGAMENTO_PADRAO,
-  MOEDAS_WISE,
-  obterListaPlanos,
-  obterPlano,
-  gerarCodigoPromocional,
-  gerarCodigoRecibo,
-  gerarReferenciaPagamento,
-  compraConfirmadaPeloAdmin,
-} = require("../services/alphaService");
+const fs = require("fs");
+const path = require("path");
+
+let bcrypt = null;
+try {
+  bcrypt = require("bcryptjs");
+} catch (e) {
+  try {
+    bcrypt = require("bcrypt");
+  } catch (e2) {
+    bcrypt = null;
+  }
+}
+
+let User = null;
+try {
+  User = require("../models/User");
+} catch (e) {
+  console.error("Aviso: não foi possível carregar ../models/User:", e.message);
+}
+
+let Compra = null;
+try {
+  Compra = require("../models/Compra");
+} catch (e) {
+  console.error(
+    "Aviso: não foi possível carregar ../models/Compra:",
+    e.message,
+  );
+}
+
+let alphaService = {};
+try {
+  alphaService = require("../services/alphaService");
+} catch (e) {
+  console.error(
+    "Aviso: não foi possível carregar ../services/alphaService:",
+    e.message,
+  );
+}
+
+const METODOS_PAGAMENTO_PADRAO = alphaService.METODOS_PAGAMENTO_PADRAO || [
+  { id: "mbway", tipo: "mbway", nome: "MB WAY", ativo: true },
+  {
+    id: "transferencia",
+    tipo: "iban",
+    nome: "Transferência Bancária (IBAN)",
+    ativo: true,
+  },
+  { id: "pix", tipo: "pix", nome: "PIX", ativo: true },
+  {
+    id: "cartao_credito_debito",
+    tipo: "cartao",
+    nome: "Cartão de Crédito / Débito",
+    ativo: true,
+  },
+];
+
+const MOEDAS_WISE = alphaService.MOEDAS_WISE || [
+  { codigo: "EUR", nome: "Euro (EUR)", simbolo: "€" },
+  { codigo: "USD", nome: "Dólar Americano (USD)", simbolo: "$" },
+  { codigo: "BRL", nome: "Real Brasileiro (BRL)", simbolo: "R$" },
+];
+
+function obterListaPlanosFallback(precosPlanos = {}) {
+  const mapa = {
+    30: "30 Dias",
+    60: "60 Dias",
+    90: "90 Dias",
+    180: "180 Dias",
+    270: "270 Dias",
+    360: "360 Dias",
+  };
+  return Object.entries(mapa).map(([diasStr, nome]) => {
+    const dias = Number(diasStr);
+    const valorBase = Number(
+      precosPlanos[dias] ?? precosPlanos[diasStr] ?? 9.99,
+    );
+    return { dias, nome, valorBase };
+  });
+}
+
+function obterPlanoFallback(planoDias, precosPlanos = {}) {
+  const dias = Number(planoDias);
+  const lista = obterListaPlanosFallback(precosPlanos);
+  return lista.find((p) => p.dias === dias) || lista[0];
+}
+
+function gerarCodigoPromocionalFallback() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function gerarCodigoReciboFallback() {
+  return "REC-" + Date.now().toString(36).toUpperCase();
+}
+
+function gerarReferenciaPagamentoFallback(tipoMetodo, prefRef = "900") {
+  const sufixo = String(Math.floor(100000 + Math.random() * 900000));
+  return `${
+    String(prefRef || "900")
+      .replace(/\D/g, "")
+      .slice(0, 3) || "900"
+  }${sufixo}`;
+}
+
+function compraConfirmadaPeloAdminFallback(c) {
+  return Boolean(
+    c &&
+    (c.confirmadoPorAdmin === true ||
+      String(c.status || "").toLowerCase() === "confirmado"),
+  );
+}
+
+const obterListaPlanos =
+  alphaService.obterListaPlanos || obterListaPlanosFallback;
+const obterPlano = alphaService.obterPlano || obterPlanoFallback;
+const gerarCodigoPromocional =
+  alphaService.gerarCodigoPromocional || gerarCodigoPromocionalFallback;
+const gerarCodigoRecibo =
+  alphaService.gerarCodigoRecibo || gerarCodigoReciboFallback;
+const gerarReferenciaPagamento =
+  alphaService.gerarReferenciaPagamento || gerarReferenciaPagamentoFallback;
+const compraConfirmadaPeloAdmin =
+  alphaService.compraConfirmadaPeloAdmin || compraConfirmadaPeloAdminFallback;
 
 function isAdminRole(role) {
   return (
@@ -39,6 +151,69 @@ function obterConfigGlobal(req) {
       metodosPagamento: METODOS_PAGAMENTO_PADRAO,
     }
   );
+}
+
+function extrairEmail(body) {
+  return String(
+    body?.email ?? body?.utilizador ?? body?.usuario ?? body?.user ?? "",
+  )
+    .trim()
+    .toLowerCase();
+}
+
+function extrairSenha(body) {
+  const valor =
+    body?.senha ??
+    body?.password ??
+    body?.palavraPasse ??
+    body?.pass ??
+    body?.novaSenha ??
+    "";
+  return typeof valor === "string" ? valor : String(valor || "");
+}
+
+async function verificarSenhaUtilizador(user, senhaDigitada) {
+  if (!user || !senhaDigitada) return false;
+
+  if (typeof user.compararSenha === "function") {
+    try {
+      if (await user.compararSenha(senhaDigitada)) return true;
+    } catch (e) {}
+  }
+
+  if (typeof user.matchPassword === "function") {
+    try {
+      if (await user.matchPassword(senhaDigitada)) return true;
+    } catch (e) {}
+  }
+
+  const senhaGuardada = String(user.senha ?? user.password ?? "");
+  if (!senhaGuardada) return false;
+
+  if (/^\$2[aby]\$\d{2}\$/.test(senhaGuardada) && bcrypt) {
+    try {
+      return await bcrypt.compare(senhaDigitada, senhaGuardada);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  return senhaGuardada === senhaDigitada;
+}
+
+async function prepararSenhaParaGuardar(senhaPlana, userModel) {
+  const limpa = String(senhaPlana || "");
+  if (!limpa) return "";
+  const temHookPreSave = Boolean(
+    userModel &&
+    userModel.schema &&
+    Array.isArray(userModel.schema.s?.hooks?._pres?.get("save")) &&
+    userModel.schema.s.hooks._pres.get("save").length > 0,
+  );
+  if (temHookPreSave || !bcrypt || /^\$2[aby]\$\d{2}\$/.test(limpa)) {
+    return limpa;
+  }
+  return await bcrypt.hash(limpa, 10);
 }
 
 function htmlFallbackIndex(mensagemErro) {
@@ -82,6 +257,47 @@ function htmlFallbackIndex(mensagemErro) {
 </html>`;
 }
 
+function htmlFallbackRecuperarSenha(token, mensagemErro) {
+  const erroHtml = mensagemErro
+    ? `<div style="background:#7f1d1d;color:#fecaca;padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:0.86rem;">${String(mensagemErro)}</div>`
+    : "";
+  return `<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlphaTV | Recuperar Senha</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#050811; color:#e2e8f0; font-family:Arial,Helvetica,sans-serif; padding:16px; }
+    .box { width:100%; max-width:420px; background:#0b1324; border:1px solid #1e293b; border-radius:12px; padding:24px; }
+    h1 { margin:0 0 18px 0; color:#38bdf8; font-size:1.3rem; }
+    label { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; font-size:0.85rem; color:#94a3b8; }
+    input { background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:0.92rem; }
+    button { width:100%; background:#0284c7; color:#fff; border:none; border-radius:8px; padding:11px; font-weight:700; font-size:0.92rem; cursor:pointer; margin-top:6px; }
+    button:hover { background:#0ea5e9; }
+    .links { margin-top:14px; font-size:0.84rem; }
+    .links a { color:#38bdf8; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>AlphaTV • Redefinir Senha</h1>
+    ${erroHtml}
+    <form action="/recuperar-senha" method="POST">
+      <input type="hidden" name="token" value="${String(token || "")}" />
+      <label>E-mail <input type="email" name="email" required placeholder="seu@email.com" /></label>
+      <label>Nova palavra-passe <input type="password" name="novaSenha" required placeholder="Nova palavra-passe" /></label>
+      <button type="submit">Guardar nova palavra-passe</button>
+    </form>
+    <div class="links">
+      <a href="/login">Voltar ao login</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 function renderizarIndexSeguro(req, res, mensagemErro = null) {
   const cfg = obterConfigGlobal(req);
   const dadosView = {
@@ -95,7 +311,10 @@ function renderizarIndexSeguro(req, res, mensagemErro = null) {
 
   return res.render("index", dadosView, (err, html) => {
     if (err) {
-      console.error("Erro ao renderizar index.ejs:", err);
+      console.error(
+        "Erro ao renderizar index.ejs, usando fallback:",
+        err.message,
+      );
       return res.status(200).send(htmlFallbackIndex(mensagemErro));
     }
     return res.status(200).send(html);
@@ -126,10 +345,8 @@ async function mostrarLogin(req, res) {
 
 async function processarLogin(req, res) {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
-    const senha = String(req.body.senha || "");
+    const email = extrairEmail(req.body);
+    const senha = extrairSenha(req.body);
 
     if (!email || !senha) {
       return renderizarIndexSeguro(
@@ -139,20 +356,33 @@ async function processarLogin(req, res) {
       );
     }
 
+    if (!User) {
+      return renderizarIndexSeguro(
+        req,
+        res,
+        "Modelo de utilizador indisponível.",
+      );
+    }
+
     const user = await User.findOne({ email });
     if (!user) {
-      return renderizarIndexSeguro(req, res, "Credenciais inválidas.");
+      return renderizarIndexSeguro(
+        req,
+        res,
+        "E-mail ou palavra-passe incorretos.",
+      );
     }
 
-    const senhaValida =
-      typeof user.compararSenha === "function"
-        ? await user.compararSenha(senha)
-        : String(user.senha || user.password || "") === senha;
-
+    const senhaValida = await verificarSenhaUtilizador(user, senha);
     if (!senhaValida) {
-      return renderizarIndexSeguro(req, res, "Credenciais inválidas.");
+      return renderizarIndexSeguro(
+        req,
+        res,
+        "E-mail ou palavra-passe incorretos.",
+      );
     }
 
+    req.session = req.session || {};
     req.session.utilizador = {
       id: String(user._id),
       nome: user.nome || email,
@@ -186,15 +416,20 @@ async function mostrarCadastro(req, res) {
 
 async function processarCadastro(req, res) {
   try {
-    const nome = String(req.body.nome || "").trim();
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
-    const senha = String(req.body.senha || "");
+    const nome = String(req.body?.nome || "").trim();
+    const email = extrairEmail(req.body);
+    const senha = extrairSenha(req.body);
 
     if (!nome || !email || !senha) {
       return res.render("cadastro", {
         erro: "Preencha nome, e-mail e palavra-passe.",
+        configAdmin: obterConfigGlobal(req),
+      });
+    }
+
+    if (!User) {
+      return res.render("cadastro", {
+        erro: "Modelo de utilizador indisponível.",
         configAdmin: obterConfigGlobal(req),
       });
     }
@@ -207,10 +442,11 @@ async function processarCadastro(req, res) {
       });
     }
 
+    const senhaFinal = await prepararSenhaParaGuardar(senha, User);
     const novoUser = await User.create({
       nome,
       email,
-      senha,
+      senha: senhaFinal,
       role: "utilizador",
       statusSubscricao: "inativo",
       codigoPromocional: gerarCodigoPromocional(),
@@ -218,6 +454,7 @@ async function processarCadastro(req, res) {
       historicoCompras: [],
     });
 
+    req.session = req.session || {};
     req.session.utilizador = {
       id: String(novoUser._id),
       nome: novoUser.nome,
@@ -236,18 +473,102 @@ async function processarCadastro(req, res) {
 }
 
 function logout(req, res) {
-  if (!req.session) return res.redirect("/");
-  return req.session.destroy(() => {
+  if (!req.session || typeof req.session.destroy !== "function") {
     return res.redirect("/");
-  });
+  }
+  return req.session.destroy(() => res.redirect("/"));
+}
+
+async function mostrarRecuperarSenha(req, res) {
+  try {
+    const token = String((req.query && req.query.token) || "").trim();
+    const dadosView = {
+      token,
+      erro: null,
+      sucesso: null,
+      utilizador: null,
+      configAdmin: obterConfigGlobal(req),
+    };
+
+    return res.render("nova-senha", dadosView, (err, html) => {
+      if (err) {
+        return res.status(200).send(htmlFallbackRecuperarSenha(token, null));
+      }
+      return res.status(200).send(html);
+    });
+  } catch (erro) {
+    console.error("Erro em mostrarRecuperarSenha:", erro);
+    return res
+      .status(200)
+      .send(
+        htmlFallbackRecuperarSenha(
+          "",
+          "Erro ao carregar recuperação de senha.",
+        ),
+      );
+  }
+}
+
+async function processarRecuperarSenha(req, res) {
+  try {
+    const email = extrairEmail(req.body);
+    const novaSenha = extrairSenha(req.body);
+
+    if (!email || !novaSenha) {
+      return res
+        .status(200)
+        .send(
+          htmlFallbackRecuperarSenha(
+            req.body?.token || "",
+            "Preencha o e-mail e a nova palavra-passe.",
+          ),
+        );
+    }
+
+    if (!User) {
+      return res
+        .status(200)
+        .send(
+          htmlFallbackRecuperarSenha(
+            req.body?.token || "",
+            "Modelo de utilizador indisponível.",
+          ),
+        );
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res
+        .status(200)
+        .send(
+          htmlFallbackRecuperarSenha(
+            req.body?.token || "",
+            "Utilizador não encontrado para este e-mail.",
+          ),
+        );
+    }
+
+    user.senha = await prepararSenhaParaGuardar(novaSenha, User);
+    await user.save();
+
+    return res.redirect("/login");
+  } catch (erro) {
+    console.error("Erro em processarRecuperarSenha:", erro);
+    return res
+      .status(200)
+      .send(
+        htmlFallbackRecuperarSenha(
+          req.body?.token || "",
+          "Erro ao redefinir palavra-passe.",
+        ),
+      );
+  }
 }
 
 async function recuperarConta(req, res) {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
-    const user = await User.findOne({ email });
+    const email = extrairEmail(req.body);
+    const user = User ? await User.findOne({ email }) : null;
     return renderizarIndexSeguro(
       req,
       res,
@@ -263,15 +584,13 @@ async function recuperarConta(req, res) {
 
 async function redefinirSenha(req, res) {
   try {
-    const email = String(req.body.email || "")
-      .trim()
-      .toLowerCase();
-    const novaSenha = String(req.body.novaSenha || "");
-    if (!email || !novaSenha) return res.redirect("/");
+    const email = extrairEmail(req.body);
+    const novaSenha = extrairSenha(req.body);
+    if (!email || !novaSenha || !User) return res.redirect("/");
 
     const user = await User.findOne({ email });
     if (user) {
-      user.senha = novaSenha;
+      user.senha = await prepararSenhaParaGuardar(novaSenha, User);
       await user.save();
     }
     return res.redirect("/");
@@ -284,9 +603,9 @@ async function redefinirSenha(req, res) {
 async function definirPin(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.redirect("/");
+    if (!sessId || !User) return res.redirect("/");
 
-    const pin = String(req.body.pin || "")
+    const pin = String(req.body?.pin || "")
       .replace(/\D/g, "")
       .slice(0, 4);
     const user = await User.findById(sessId);
@@ -304,9 +623,9 @@ async function definirPin(req, res) {
 async function verificarPin(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.status(401).json({ ok: false });
+    if (!sessId || !User) return res.status(401).json({ ok: false });
 
-    const pin = String(req.body.pin || "").trim();
+    const pin = String(req.body?.pin || "").trim();
     const user = await User.findById(sessId);
     const valido = Boolean(
       user && (!user.pinBloqueio || user.pinBloqueio === pin),
@@ -320,9 +639,9 @@ async function verificarPin(req, res) {
 async function aplicarCodigoPromocional(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.redirect("/");
+    if (!sessId || !User) return res.redirect("/");
 
-    const codigo = String(req.body.codigoPromocional || "").trim();
+    const codigo = String(req.body?.codigoPromocional || "").trim();
     if (!codigo) {
       return res.redirect(
         "/subscricao?erro=" +
@@ -355,15 +674,14 @@ async function aplicarCodigoPromocional(req, res) {
 async function mostrarPlayer(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.redirect("/");
+    if (!sessId || !User) return res.redirect("/");
 
     const user = await User.findById(sessId).lean();
     if (!user) return res.redirect("/");
 
-    const cfg = obterConfigGlobal(req);
     return res.render("player", {
       utilizador: user,
-      configAdmin: cfg,
+      configAdmin: obterConfigGlobal(req),
     });
   } catch (erro) {
     console.error("Erro em mostrarPlayer:", erro);
@@ -374,7 +692,7 @@ async function mostrarPlayer(req, res) {
 async function mostrarSubscricao(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.redirect("/");
+    if (!sessId || !User || !Compra) return res.redirect("/");
 
     const user = await User.findById(sessId);
     if (!user) return res.redirect("/");
@@ -426,7 +744,7 @@ async function mostrarSubscricao(req, res) {
 async function iniciarPagamento(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
-    if (!sessId) return res.redirect("/");
+    if (!sessId || !User || !Compra) return res.redirect("/");
 
     const cfg = obterConfigGlobal(req);
     const {
@@ -440,7 +758,7 @@ async function iniciarPagamento(req, res) {
       cartaoNome,
       cartaoValidade,
       cartaoCvv,
-    } = req.body;
+    } = req.body || {};
 
     const plano = obterPlano(planoDias, cfg.precosPlanos);
     if (!plano) return res.redirect("/subscricao");
@@ -554,7 +872,7 @@ async function iniciarPagamento(req, res) {
 async function confirmarPagamento(req, res) {
   try {
     const sessUser = req.session?.utilizador;
-    if (!sessUser || !sessUser.id) return res.redirect("/");
+    if (!sessUser || !sessUser.id || !User || !Compra) return res.redirect("/");
 
     if (!isAdminRole(sessUser.role)) {
       return res.redirect("/subscricao");
@@ -637,7 +955,7 @@ async function confirmarPagamento(req, res) {
 async function verRecibo(req, res) {
   try {
     const sessUser = req.session?.utilizador;
-    if (!sessUser || !sessUser.id) return res.redirect("/");
+    if (!sessUser || !sessUser.id || !Compra) return res.redirect("/");
 
     const codigo = decodeURIComponent(
       String(req.params.codigoRecibo || ""),
@@ -665,6 +983,8 @@ module.exports = {
   mostrarCadastro,
   processarCadastro,
   logout,
+  mostrarRecuperarSenha,
+  processarRecuperarSenha,
   recuperarConta,
   redefinirSenha,
   definirPin,

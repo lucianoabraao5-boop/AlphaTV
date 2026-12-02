@@ -1,261 +1,836 @@
-<div
-  id="painelCanaisAlphaTV"
-  style="max-width: 1240px; margin: 16px auto 28px auto; padding: 0 20px"
->
-  <div
-    style="
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlphaTV | Player</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #050811;
+      color: #e2e8f0;
+      font-family: Arial, Helvetica, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      background: #080e1c;
+      border-bottom: 1px solid #1e293b;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      color: #38bdf8;
+      font-size: 1.2rem;
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .topbar-acoes {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: #0284c7;
+      color: #ffffff;
+      border: 2px solid transparent;
+      border-radius: 7px;
+      padding: 8px 13px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover { background: #0ea5e9; }
+
+    .btn-ghost {
       background: #0b1324;
+      color: #38bdf8;
+      border-color: #1e293b;
+    }
+
+    .btn-ghost:hover { border-color: #38bdf8; }
+
+    .dpad-focus {
+      outline: 3px solid #38bdf8 !important;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35) !important;
+      border-color: #7dd3fc !important;
+    }
+
+    .categorias-bar {
+      background: #070d1a;
+      border-bottom: 1px solid #1e293b;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .cat-btn {
+      background: #0b1324;
+      color: #cbd5e1;
       border: 1px solid #1e293b;
-      border-radius: 10px;
-      padding: 16px;
-    "
-  >
-    <div
-      style="
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-        margin-bottom: 12px;
-      "
-    >
-      <strong style="color: #38bdf8; font-size: 1rem">
-        Canais Disponíveis (<span id="totalCanaisAlpha">0</span>) • Acrescentar
-        Canal
-      </strong>
-      <button
-        type="button"
-        onclick="carregarListaCanais()"
-        style="
-          background: #0b1324;
-          color: #38bdf8;
-          border: 1px solid #1e293b;
-          border-radius: 6px;
-          padding: 6px 12px;
-          cursor: pointer;
-          font-weight: 700;
-        "
-      >
-        Recarregar Canais
-      </button>
-    </div>
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
 
-    <div
-      id="listaCanaisRenderizada"
-      style="
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-        gap: 10px;
-        margin-bottom: 16px;
-      "
-    ></div>
+    .cat-btn.ativa {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #38bdf8;
+    }
 
-    <form
-      onsubmit="acrescentarCanalAlpha(event)"
-      style="
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 10px;
-        padding-top: 12px;
-        border-top: 1px solid #1e293b;
-      "
-    >
-      <input
-        id="inputNomeCanal"
-        type="text"
-        placeholder="Nome do canal"
-        required
-        style="
-          background: #020617;
-          color: #f8fafc;
-          border: 1px solid #334155;
-          border-radius: 6px;
-          padding: 9px 10px;
-        "
-      />
-      <input
-        id="inputGrupoCanal"
-        type="text"
-        placeholder="Categoria (ex: Portugal)"
-        style="
-          background: #020617;
-          color: #f8fafc;
-          border: 1px solid #334155;
-          border-radius: 6px;
-          padding: 9px 10px;
-        "
-      />
-      <input
-        id="inputUrlCanal"
-        type="text"
-        placeholder="URL (.m3u8 / .mp4)"
-        required
-        style="
-          background: #020617;
-          color: #f8fafc;
-          border: 1px solid #334155;
-          border-radius: 6px;
-          padding: 9px 10px;
-        "
-      />
-      <button
-        type="submit"
-        style="
-          background: #0284c7;
-          color: #fff;
-          border: none;
-          border-radius: 6px;
-          padding: 9px 14px;
-          font-weight: 700;
-          cursor: pointer;
-        "
-      >
-        Acrescentar Canal
-      </button>
-    </form>
+    .player-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+      gap: 16px;
+      padding: 16px 18px;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
+    }
 
-    <div
-      id="statusCanalAlpha"
-      style="
-        margin-top: 8px;
-        font-size: 0.84rem;
-        color: #38bdf8;
-        min-height: 18px;
-      "
-    ></div>
-  </div>
-</div>
-
-<script>
-  const CANAIS_PADRAO_CLIENTE = [
-    {
-      nome: "RTP 1 (Demo HLS)",
-      grupo: "Portugal",
-      url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    },
-    {
-      nome: "Big Buck Bunny (MP4)",
-      grupo: "Entretenimento",
-      url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    },
-    {
-      nome: "Elephants Dream (MP4)",
-      grupo: "Cinema",
-      url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-    },
-  ];
-
-  function tocarCanalAlpha(canal) {
-    if (!canal || !canal.url) return;
-    const video = document.querySelector("video");
-    const statusEl = document.getElementById("statusCanalAlpha");
-    if (statusEl) statusEl.textContent = "A reproduzir: " + canal.nome;
-
-    if (video) {
-      if (
-        window.Hls &&
-        window.Hls.isSupported() &&
-        canal.url.includes(".m3u8")
-      ) {
-        if (window.__alphaHls) window.__alphaHls.destroy();
-        const hls = new window.Hls();
-        hls.loadSource(canal.url);
-        hls.attachMedia(video);
-        window.__alphaHls = hls;
-        video.play().catch(function () {});
-      } else {
-        video.src = canal.url;
-        video.play().catch(function () {});
+    @media (max-width: 960px) {
+      .player-grid {
+        grid-template-columns: 1fr;
       }
     }
-  }
 
-  function pintarCanaisAlpha(canais) {
-    const lista =
-      Array.isArray(canais) && canais.length > 0
-        ? canais
-        : CANAIS_PADRAO_CLIENTE;
-    const totalEl = document.getElementById("totalCanaisAlpha");
-    const gridEl = document.getElementById("listaCanaisRenderizada");
+    .coluna-video {
+      background: #0b1324;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
 
-    if (totalEl) totalEl.textContent = String(lista.length);
-    if (!gridEl) return;
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
 
-    gridEl.innerHTML = lista
-      .map(function (c, i) {
-        return (
-          '<button type="button" data-cidx="' +
-          i +
-          '" style="text-align:left; background:#060b16; color:#e2e8f0; border:1px solid #1e293b; border-radius:8px; padding:10px 12px; cursor:pointer;">' +
-          '<strong style="color:#38bdf8; display:block; font-size:0.9rem;">' +
-          String(c.nome || "Canal") +
-          "</strong>" +
-          '<span style="color:#94a3b8; font-size:0.76rem;">' +
-          String(c.grupo || "Geral") +
-          "</span>" +
-          "</button>"
-        );
-      })
-      .join("");
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000000;
+      display: block;
+    }
 
-    gridEl.querySelectorAll("button[data-cidx]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        const idx = Number(btn.getAttribute("data-cidx"));
-        tocarCanalAlpha(lista[idx]);
+    .canal-atual-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #060b16;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .canal-atual-titulo {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #38bdf8;
+      margin: 0;
+    }
+
+    .canal-atual-meta {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-top: 3px;
+    }
+
+    .dica-remoto {
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .coluna-canais {
+      background: #0b1324;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: calc(100vh - 150px);
+      min-height: 420px;
+    }
+
+    .canais-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .canais-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      color: #38bdf8;
+    }
+
+    .pesquisa-canal {
+      width: 100%;
+      background: #020617;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+    }
+
+    .lista-canais {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .canal-item {
+      width: 100%;
+      text-align: left;
+      background: #060b16;
+      color: #e2e8f0;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .canal-item:hover {
+      border-color: #38bdf8;
+      background: #09162e;
+    }
+
+    .canal-item.ativo {
+      border-color: #38bdf8;
+      background: #082f49;
+    }
+
+    .canal-nome {
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: #f8fafc;
+    }
+
+    .canal-grupo {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .badge-adulto {
+      background: #7f1d1d;
+      color: #fecaca;
+      border: 1px solid #dc2626;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.aberto {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 540px;
+      background: #0b1324;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      color: #38bdf8;
+      font-size: 1.08rem;
+    }
+
+    .setting-bloco {
+      background: #060b16;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .setting-bloco h4 {
+      margin: 0 0 8px 0;
+      font-size: 0.92rem;
+      color: #38bdf8;
+    }
+
+    .linha-info {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin: 4px 0;
+    }
+
+    .form-inline {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    .form-inline input {
+      flex: 1;
+      min-width: 150px;
+      background: #020617;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+
+    .msg-feedback {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <%
+    const userSafe = (typeof utilizador !== "undefined" && utilizador) ? utilizador : {};
+    const cfgSafe = (typeof configAdmin !== "undefined" && configAdmin) ? configAdmin : {};
+    const faturasSafe = Array.isArray(userSafe.historicoCompras) ? userSafe.historicoCompras : [];
+    const pinInicial = userSafe.pinBloqueio ? String(userSafe.pinBloqueio) : "";
+    const codigoPromoUser = userSafe.codigoPromocional ? String(userSafe.codigoPromocional) : "";
+  %>
+
+  <header class="topbar">
+    <a href="/player" class="brand" data-focusable="true">AlphaTV</a>
+    <div class="topbar-acoes">
+      <button type="button" class="btn btn-ghost" data-focusable="true" onclick="abrirModal('modalSettings')">
+        Definições
+      </button>
+      <a href="/subscricao" class="btn btn-ghost" data-focusable="true">Faturas e Planos</a>
+      <% if (String(userSafe.role || "").toLowerCase() === "administrador") { %>
+        <a href="/admin" class="btn btn-ghost" data-focusable="true">Admin</a>
+      <% } %>
+      <a href="/logout" class="btn" data-focusable="true">Sair</a>
+    </div>
+  </header>
+
+  <nav class="categorias-bar" id="barraCategorias" aria-label="Tipo de canais"></nav>
+
+  <main class="player-grid">
+    <section class="coluna-video">
+      <div class="video-frame">
+        <video id="videoPlayer" controls autoplay playsinline></video>
+      </div>
+      <div class="canal-atual-bar">
+        <div>
+          <h1 id="tituloCanalAtual" class="canal-atual-titulo">Selecione um canal</h1>
+          <div id="metaCanalAtual" class="canal-atual-meta">Pronto para reprodução</div>
+        </div>
+        <div class="dica-remoto">
+          Controle remoto: Setas para navegar • OK/Enter para selecionar • Voltar para fechar janela
+        </div>
+      </div>
+    </section>
+
+    <aside class="coluna-canais">
+      <div class="canais-header">
+        <h2>Canais Disponíveis (<span id="contadorCanais">0</span>)</h2>
+        <button type="button" class="btn btn-ghost" data-focusable="true" onclick="carregarCanais()">
+          Atualizar
+        </button>
+      </div>
+      <input
+        type="text"
+        id="filtroPesquisa"
+        class="pesquisa-canal"
+        placeholder="Filtrar canal por nome..."
+        data-focusable="true"
+        oninput="renderizarCanais()"
+      />
+      <div id="listaCanais" class="lista-canais" role="listbox" aria-label="Lista de canais"></div>
+    </aside>
+  </main>
+
+  <!-- Modal PIN Adulto -->
+  <div id="modalPinAdulto" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloPinModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tituloPinModal">Conteúdo Adulto (+18)</h3>
+        <button type="button" class="btn btn-ghost" data-focusable="true" onclick="fecharModal('modalPinAdulto')">Fechar</button>
+      </div>
+      <p class="linha-info" id="descricaoPinModal">
+        Defina ou introduza o PIN de 4 dígitos para aceder aos canais adultos.
+      </p>
+      <div class="form-inline">
+        <input
+          type="password"
+          id="inputPinAcesso"
+          maxlength="4"
+          inputmode="numeric"
+          placeholder="PIN de 4 dígitos"
+          data-focusable="true"
+        />
+        <button type="button" class="btn" data-focusable="true" onclick="confirmarPinAdulto()">Confirmar</button>
+      </div>
+      <div id="msgPinAdulto" class="msg-feedback"></div>
+    </div>
+  </div>
+
+  <!-- Modal Settings: Faturas, Código Promocional e PIN Adulto -->
+  <div id="modalSettings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloSettingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tituloSettingsModal">Definições</h3>
+        <button type="button" class="btn btn-ghost" data-focusable="true" onclick="fecharModal('modalSettings')">Fechar</button>
+      </div>
+
+      <div class="setting-bloco">
+        <h4>Faturas e Subscrição</h4>
+        <div class="linha-info">
+          Estado: <strong><%= userSafe.statusSubscricao || "inativo" %></strong>
+          <% if (userSafe.pagoAte) { %>
+            • Válido até: <strong><%= new Date(userSafe.pagoAte).toLocaleDateString("pt-PT") %></strong>
+          <% } %>
+        </div>
+        <div class="linha-info">Total de faturas registadas: <strong><%= faturasSafe.length %></strong></div>
+        <div class="form-inline">
+          <a href="/subscricao" class="btn" data-focusable="true">Ver Faturas e Renovar</a>
+          <% if (faturasSafe.length > 0 && faturasSafe[faturasSafe.length - 1].codigoRecibo) { %>
+            <a href="/recibo/<%= encodeURIComponent(faturasSafe[faturasSafe.length - 1].codigoRecibo) %>" class="btn btn-ghost" data-focusable="true">
+              Último Recibo
+            </a>
+          <% } %>
+        </div>
+      </div>
+
+      <div class="setting-bloco">
+        <h4>Código Promocional</h4>
+        <div class="linha-info">
+          O seu código: <strong><%= codigoPromoUser || "Não atribuído" %></strong>
+        </div>
+        <form action="/codigo-promocional" method="POST" class="form-inline">
+          <input
+            type="text"
+            name="codigoPromocional"
+            placeholder="Inserir código promocional"
+            data-focusable="true"
+          />
+          <button type="submit" class="btn" data-focusable="true">Aplicar</button>
+        </form>
+      </div>
+
+      <div class="setting-bloco">
+        <h4>Senha de Canais Adultos (PIN de 4 dígitos)</h4>
+        <div class="linha-info">
+          Estado do PIN: <strong id="estadoPinTexto"><%= pinInicial ? "Definido" : "Por definir" %></strong>
+        </div>
+        <div class="form-inline">
+          <input
+            type="password"
+            id="inputNovoPinSettings"
+            maxlength="4"
+            inputmode="numeric"
+            placeholder="Novo PIN (4 dígitos)"
+            data-focusable="true"
+          />
+          <button type="button" class="btn" data-focusable="true" onclick="guardarPinSettings()">Guardar PIN</button>
+        </div>
+        <div id="msgSettingsPin" class="msg-feedback"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CANAIS_PADRAO = [
+      { nome: "RTP 1", grupo: "Geral", url: "" },
+      { nome: "SIC", grupo: "Geral", url: "" },
+      { nome: "TVI", grupo: "Geral", url: "" },
+      { nome: "Sport TV", grupo: "Desporto", url: "" },
+      { nome: "Cinema HD", grupo: "Filmes", url: "" },
+      { nome: "Canal +18", grupo: "Adulto", url: "", adulto: true }
+    ];
+
+    let todosCanais = [];
+    let categoriaAtiva = "Todos";
+    let canalAtual = null;
+    let canalPendenteAdulto = null;
+    let pinAdultoGuardado = "<%= pinInicial %>";
+    let adultoDesbloqueadoSessao = false;
+    let hlsInstance = null;
+
+    function ehCanalAdulto(canal) {
+      const g = String(canal?.grupo || "").toLowerCase();
+      const n = String(canal?.nome || "").toLowerCase();
+      return Boolean(
+        canal?.adulto === true ||
+        g.includes("adult") ||
+        g.includes("+18") ||
+        g.includes("xxx") ||
+        n.includes("+18") ||
+        n.includes("xxx")
+      );
+    }
+
+    function normalizarCanal(item, idx) {
+      if (typeof item === "string") {
+        return { id: idx, nome: item, grupo: "Geral", url: "", adulto: false };
+      }
+      const nome = item.nome || item.name || item.title || ("Canal " + (idx + 1));
+      const grupo = item.grupo || item.group || item.categoria || item.category || "Geral";
+      const url = item.url || item.stream || item.src || "";
+      const canalObj = { id: item.id ?? idx, nome, grupo, url, adulto: Boolean(item.adulto) };
+      canalObj.adulto = ehCanalAdulto(canalObj);
+      return canalObj;
+    }
+
+    async function carregarCanais() {
+      const endpoints = ["/api/canais", "/canais/lista", "/canais.json"];
+      for (const ep of endpoints) {
+        try {
+          const resp = await fetch(ep, { cache: "no-store" });
+          if (resp.ok) {
+            const data = await resp.json();
+            const lista = Array.isArray(data) ? data : (Array.isArray(data?.canais) ? data.canais : null);
+            if (lista && lista.length > 0) {
+              todosCanais = lista.map(normalizarCanal);
+              renderizarCategorias();
+              renderizarCanais();
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+      todosCanais = CANAIS_PADRAO.map(normalizarCanal);
+      renderizarCategorias();
+      renderizarCanais();
+    }
+
+    function renderizarCategorias() {
+      const barra = document.getElementById("barraCategorias");
+      if (!barra) return;
+      const grupos = new Set(["Todos"]);
+      todosCanais.forEach((c) => grupos.add(c.grupo || "Geral"));
+
+      barra.innerHTML = "";
+      Array.from(grupos).forEach((grupo) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cat-btn" + (categoriaAtiva === grupo ? " ativa" : "");
+        btn.textContent = grupo;
+        btn.setAttribute("data-focusable", "true");
+        btn.onclick = () => {
+          categoriaAtiva = grupo;
+          renderizarCategorias();
+          renderizarCanais();
+        };
+        barra.appendChild(btn);
       });
-    });
-  }
+    }
 
-  async function carregarListaCanais() {
-    try {
-      const resp = await fetch("/api/canais");
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data && Array.isArray(data.canais) && data.canais.length > 0) {
-          pintarCanaisAlpha(data.canais);
+    function renderizarCanais() {
+      const listaEl = document.getElementById("listaCanais");
+      const contadorEl = document.getElementById("contadorCanais");
+      const termo = String(document.getElementById("filtroPesquisa")?.value || "").trim().toLowerCase();
+      if (!listaEl) return;
+
+      const filtrados = todosCanais.filter((c) => {
+        const matchCat = categoriaAtiva === "Todos" || c.grupo === categoriaAtiva;
+        const matchNome = !termo || String(c.nome || "").toLowerCase().includes(termo);
+        return matchCat && matchNome;
+      });
+
+      if (contadorEl) contadorEl.textContent = String(filtrados.length);
+      listaEl.innerHTML = "";
+
+      if (filtrados.length === 0) {
+        const vazio = document.createElement("div");
+        vazio.className = "linha-info";
+        vazio.textContent = "Nenhum canal encontrado.";
+        listaEl.appendChild(vazio);
+        return;
+      }
+
+      filtrados.forEach((canal) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const ehAtivo = canalAtual && canalAtual.id === canal.id && canalAtual.nome === canal.nome;
+        btn.className = "canal-item" + (ehAtivo ? " ativo" : "");
+        btn.setAttribute("data-focusable", "true");
+
+        const infoDiv = document.createElement("div");
+        const nomeDiv = document.createElement("div");
+        nomeDiv.className = "canal-nome";
+        nomeDiv.textContent = canal.nome;
+
+        const grupoDiv = document.createElement("div");
+        grupoDiv.className = "canal-grupo";
+        grupoDiv.textContent = canal.grupo;
+
+        infoDiv.appendChild(nomeDiv);
+        infoDiv.appendChild(grupoDiv);
+        btn.appendChild(infoDiv);
+
+        if (canal.adulto) {
+          const badge = document.createElement("span");
+          badge.className = "badge-adulto";
+          badge.textContent = "PIN +18";
+          btn.appendChild(badge);
+        }
+
+        btn.onclick = () => selecionarCanal(canal);
+        listaEl.appendChild(btn);
+      });
+    }
+
+    function selecionarCanal(canal) {
+      if (canal.adulto && !adultoDesbloqueadoSessao) {
+        canalPendenteAdulto = canal;
+        const desc = document.getElementById("descricaoPinModal");
+        const input = document.getElementById("inputPinAcesso");
+        const msg = document.getElementById("msgPinAdulto");
+        if (msg) msg.textContent = "";
+        if (input) input.value = "";
+        if (desc) {
+          desc.textContent = pinAdultoGuardado
+            ? "Introduza o PIN de 4 dígitos para reproduzir este canal adulto."
+            : "Ainda não definiu PIN. Introduza um PIN de 4 dígitos para ativar e abrir os canais adultos.";
+        }
+        abrirModal("modalPinAdulto");
+        if (input) setTimeout(() => input.focus(), 50);
+        return;
+      }
+      reproduzirCanal(canal);
+    }
+
+    function reproduzirCanal(canal) {
+      canalAtual = canal;
+      renderizarCanais();
+
+      const tituloEl = document.getElementById("tituloCanalAtual");
+      const metaEl = document.getElementById("metaCanalAtual");
+      const videoEl = document.getElementById("videoPlayer");
+
+      if (tituloEl) tituloEl.textContent = canal.nome;
+      if (metaEl) metaEl.textContent = "Categoria: " + canal.grupo + (canal.url ? "" : " • Sem URL de stream configurada");
+
+      if (!videoEl || !canal.url) return;
+
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (canal.url.includes(".m3u8") && window.Hls && window.Hls.isSupported()) {
+        hlsInstance = new window.Hls();
+        hlsInstance.loadSource(canal.url);
+        hlsInstance.attachMedia(videoEl);
+        hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+          videoEl.play().catch(() => {});
+        });
+      } else {
+        videoEl.src = canal.url;
+        videoEl.play().catch(() => {});
+      }
+    }
+
+    async function persistirPinNoServidor(pin) {
+      try {
+        await fetch("/pin/definir", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin }),
+        });
+      } catch (e) {}
+    }
+
+    async function confirmarPinAdulto() {
+      const input = document.getElementById("inputPinAcesso");
+      const msg = document.getElementById("msgPinAdulto");
+      const pinDigitado = String(input?.value || "").replace(/\D/g, "").slice(0, 4);
+
+      if (pinDigitado.length !== 4) {
+        if (msg) msg.textContent = "O PIN deve ter exatamente 4 dígitos.";
+        return;
+      }
+
+      if (!pinAdultoGuardado) {
+        pinAdultoGuardado = pinDigitado;
+        await persistirPinNoServidor(pinDigitado);
+        adultoDesbloqueadoSessao = true;
+        fecharModal("modalPinAdulto");
+        atualizarEstadoPinVisual();
+        if (canalPendenteAdulto) {
+          const alvo = canalPendenteAdulto;
+          canalPendenteAdulto = null;
+          reproduzirCanal(alvo);
+        }
+        return;
+      }
+
+      if (pinDigitado === pinAdultoGuardado) {
+        adultoDesbloqueadoSessao = true;
+        fecharModal("modalPinAdulto");
+        if (canalPendenteAdulto) {
+          const alvo = canalPendenteAdulto;
+          canalPendenteAdulto = null;
+          reproduzirCanal(alvo);
+        }
+      } else if (msg) {
+        msg.textContent = "PIN incorreto.";
+      }
+    }
+
+    async function guardarPinSettings() {
+      const input = document.getElementById("inputNovoPinSettings");
+      const msg = document.getElementById("msgSettingsPin");
+      const novoPin = String(input?.value || "").replace(/\D/g, "").slice(0, 4);
+
+      if (novoPin.length !== 4) {
+        if (msg) msg.textContent = "Introduza 4 dígitos numéricos.";
+        return;
+      }
+
+      pinAdultoGuardado = novoPin;
+      await persistirPinNoServidor(novoPin);
+      atualizarEstadoPinVisual();
+      if (input) input.value = "";
+      if (msg) msg.textContent = "PIN de canais adultos guardado.";
+    }
+
+    function atualizarEstadoPinVisual() {
+      const el = document.getElementById("estadoPinTexto");
+      if (el) el.textContent = pinAdultoGuardado ? "Definido" : "Por definir";
+    }
+
+    function abrirModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("aberto");
+    }
+
+    function fecharModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("aberto");
+      if (id === "modalPinAdulto") canalPendenteAdulto = null;
+    }
+
+    function obterElementosFocaveis() {
+      const modalAberto = document.querySelector(".modal-backdrop.aberto");
+      const escopo = modalAberto || document;
+      return Array.from(escopo.querySelectorAll('[data-focusable="true"]')).filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && !el.disabled;
+      });
+    }
+
+    function focarElemento(el) {
+      if (!el) return;
+      document.querySelectorAll(".dpad-focus").forEach((item) => item.classList.remove("dpad-focus"));
+      el.classList.add("dpad-focus");
+      el.focus({ preventScroll: false });
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    document.addEventListener("keydown", function (e) {
+      const modalAberto = document.querySelector(".modal-backdrop.aberto");
+      if (e.key === "Escape" || e.key === "Backspace") {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        if (e.key === "Backspace" && (tag === "input" || tag === "textarea")) return;
+        if (modalAberto) {
+          e.preventDefault();
+          fecharModal(modalAberto.id);
           return;
         }
       }
-    } catch (e) {}
-    pintarCanaisAlpha(CANAIS_PADRAO_CLIENTE);
-  }
 
-  async function acrescentarCanalAlpha(event) {
-    event.preventDefault();
-    const statusEl = document.getElementById("statusCanalAlpha");
-    const nome = (
-      document.getElementById("inputNomeCanal")?.value || ""
-    ).trim();
-    const grupo = (
-      document.getElementById("inputGrupoCanal")?.value || "Geral"
-    ).trim();
-    const url = (document.getElementById("inputUrlCanal")?.value || "").trim();
+      const focaveis = obterElementosFocaveis();
+      if (focaveis.length === 0) return;
 
-    try {
-      const resp = await fetch("/api/canais/acrescentar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome, grupo, url }),
-      });
-      const data = await resp.json();
-      if (resp.ok && data.ok) {
-        if (statusEl)
-          statusEl.textContent =
-            "Canal acrescentado (" + data.total + " disponíveis).";
-        document.getElementById("inputNomeCanal").value = "";
-        document.getElementById("inputGrupoCanal").value = "";
-        document.getElementById("inputUrlCanal").value = "";
-        pintarCanaisAlpha(data.canais);
-        return;
+      const atualIdx = focaveis.indexOf(document.activeElement);
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const proximo = atualIdx < 0 ? 0 : (atualIdx + 1) % focaveis.length;
+        focarElemento(focaveis[proximo]);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const anterior = atualIdx <= 0 ? focaveis.length - 1 : atualIdx - 1;
+        focarElemento(focaveis[anterior]);
+      } else if (e.key === "Enter" && document.activeElement) {
+        const tag = (document.activeElement.tagName || "").toLowerCase();
+        if (tag === "button" || tag === "a") {
+          e.preventDefault();
+          document.activeElement.click();
+        }
       }
-    } catch (e) {}
+    });
 
-    // Fallback local imediato caso o endpoint remoto esteja offline
-    CANAIS_PADRAO_CLIENTE.push({ nome, grupo, url });
-    pintarCanaisAlpha(CANAIS_PADRAO_CLIENTE);
-    if (statusEl) statusEl.textContent = "Canal acrescentado na sessão atual.";
-  }
-
-  document.addEventListener("DOMContentLoaded", carregarListaCanais);
-</script>
+    window.addEventListener("DOMContentLoaded", function () {
+      carregarCanais();
+      const focaveis = obterElementosFocaveis();
+      if (focaveis[0]) focarElemento(focaveis[0]);
+    });
+  </script>
+</body>
+</html>
