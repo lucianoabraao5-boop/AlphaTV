@@ -68,6 +68,20 @@
 
     .btn-ghost:hover { border-color: #38bdf8; }
 
+    .btn-whatsapp {
+      background: #15803d;
+      color: #ffffff;
+    }
+
+    .btn-whatsapp:hover { background: #16a34a; }
+
+    .btn-telegram {
+      background: #0369a1;
+      color: #ffffff;
+    }
+
+    .btn-telegram:hover { background: #0284c7; }
+
     .dpad-focus {
       outline: 3px solid #38bdf8 !important;
       box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35) !important;
@@ -352,11 +366,40 @@
       font-size: 0.82rem;
       color: #38bdf8;
     }
+
+    .chat-box {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 170px;
+      max-height: 250px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .msg-item {
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: #0b1324;
+      border: 1px solid #1e293b;
+      line-height: 1.4;
+    }
+
+    .msg-admin {
+      border-color: #0284c7;
+      background: #082f49;
+    }
   </style>
 </head>
 <body>
   <%
     const userSafe = (typeof utilizador !== "undefined" && utilizador) ? utilizador : {};
+    const cfgSafe = (typeof configAdmin !== "undefined" && configAdmin) ? configAdmin : {};
     const faturasSafe = Array.isArray(userSafe.historicoCompras) ? userSafe.historicoCompras : [];
     const pinInicial = userSafe.pinBloqueio ? String(userSafe.pinBloqueio) : "";
     const codigoPromoUser = userSafe.codigoPromocional ? String(userSafe.codigoPromocional) : "";
@@ -366,6 +409,9 @@
   <header class="topbar">
     <a href="/player" class="brand" data-focusable="true">AlphaTV</a>
     <div class="topbar-acoes">
+      <button type="button" class="btn btn-ghost" data-focusable="true" onclick="abrirFaleConosco()">
+        Fale Conosco
+      </button>
       <button type="button" class="btn btn-ghost" data-focusable="true" onclick="abrirModal('modalSettings')">
         Definições
       </button>
@@ -414,6 +460,50 @@
     </aside>
   </main>
 
+  <!-- MODAL FALE CONOSCO (CHAT DIRETO + WHATSAPP + TELEGRAM) -->
+  <div id="modalFaleConosco" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloFaleConoscoModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tituloFaleConoscoModal">Fale Conosco • Suporte AlphaTV</h3>
+        <button type="button" class="btn btn-ghost" data-focusable="true" onclick="fecharModal('modalFaleConosco')">Fechar</button>
+      </div>
+
+      <div class="setting-bloco">
+        <h4>Atendimento Rápido via WhatsApp ou Telegram</h4>
+        <p class="linha-info">Escolha um canal externo para falar diretamente com o administrador:</p>
+        <div class="form-inline">
+          <button type="button" class="btn btn-whatsapp" data-focusable="true" onclick="abrirWhatsAppSuporte()">
+            Mensagem WhatsApp
+          </button>
+          <button type="button" class="btn btn-telegram" data-focusable="true" onclick="abrirTelegramSuporte()">
+            Mensagem Telegram
+          </button>
+        </div>
+        <div id="infoContatoExterno" class="msg-feedback"></div>
+      </div>
+
+      <div class="setting-bloco" style="margin-bottom:0;">
+        <h4>Chat Direto com o Administrador</h4>
+        <div id="chatSuporteLog" class="chat-box">
+          <div class="msg-item">
+            <strong style="color:#38bdf8;">Suporte:</strong> A carregar conversa...
+          </div>
+        </div>
+        <form class="form-inline" onsubmit="enviarMensagemSuporte(event)">
+          <input
+            type="text"
+            id="inputChatSuporte"
+            placeholder="Escreva a sua mensagem para o admin..."
+            data-focusable="true"
+            required
+          />
+          <button type="submit" class="btn" data-focusable="true">Enviar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PIN ADULTO -->
   <div id="modalPinAdulto" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloPinModal">
     <div class="modal-card">
       <div class="modal-header">
@@ -438,6 +528,7 @@
     </div>
   </div>
 
+  <!-- MODAL DEFINIÇÕES -->
   <div id="modalSettings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloSettingsModal">
     <div class="modal-card">
       <div class="modal-header">
@@ -503,6 +594,13 @@
 
   <script>
     const CANAIS_INICIAIS = <%- JSON.stringify(canaisServidor) %>;
+    const NOME_UTILIZADOR_ATUAL = <%- JSON.stringify(userSafe.nome || userSafe.email || "Cliente") %>;
+    const EMAIL_UTILIZADOR_ATUAL = <%- JSON.stringify(userSafe.email || "") %>;
+
+    let contatoSuporteAdmin = {
+      whatsapp: <%- JSON.stringify(cfgSafe.whatsapp || "") %>,
+      telegram: <%- JSON.stringify(cfgSafe.telegram || "") %>
+    };
 
     const CANAIS_DISPONIVEIS_FALLBACK = [
       { nome: "ADB TV (1080p)", grupo: "Religious", url: "https://live-tv.waytv.pt/adbtv/adbtv/playlist.m3u8" },
@@ -525,6 +623,15 @@
     let pinAdultoGuardado = "<%= pinInicial %>";
     let adultoDesbloqueadoSessao = false;
     let hlsInstance = null;
+    let timerChatSuporte = null;
+
+    function escaparHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function limparGeneroValido(valor) {
       const txt = String(valor || "").trim();
@@ -782,6 +889,92 @@
       }
     }
 
+    /* FALE CONOSCO: CHAT EM TEMPO REAL, WHATSAPP E TELEGRAM */
+    function abrirFaleConosco() {
+      abrirModal("modalFaleConosco");
+      sincronizarChatSuporte();
+      if (timerChatSuporte) clearInterval(timerChatSuporte);
+      timerChatSuporte = setInterval(sincronizarChatSuporte, 2500);
+    }
+
+    function abrirWhatsAppSuporte() {
+      const numero = String(contatoSuporteAdmin.whatsapp || "").replace(/\D/g, "");
+      const infoEl = document.getElementById("infoContatoExterno");
+      if (!numero) {
+        if (infoEl) infoEl.textContent = "O administrador ainda não definiu um número de WhatsApp. Utilize o chat direto abaixo.";
+        return;
+      }
+      const texto = "Olá suporte AlphaTV! Sou " + NOME_UTILIZADOR_ATUAL + (EMAIL_UTILIZADOR_ATUAL ? " (" + EMAIL_UTILIZADOR_ATUAL + ")" : "") + ".";
+      window.open("https://wa.me/" + numero + "?text=" + encodeURIComponent(texto), "_blank", "noopener");
+    }
+
+    function abrirTelegramSuporte() {
+      const tg = String(contatoSuporteAdmin.telegram || "").trim();
+      const infoEl = document.getElementById("infoContatoExterno");
+      if (!tg) {
+        if (infoEl) infoEl.textContent = "O administrador ainda não definiu um contacto de Telegram. Utilize o chat direto abaixo.";
+        return;
+      }
+      if (tg.startsWith("http://") || tg.startsWith("https://")) {
+        window.open(tg, "_blank", "noopener");
+        return;
+      }
+      const username = tg.replace(/^@/, "");
+      window.open("https://t.me/" + encodeURIComponent(username), "_blank", "noopener");
+    }
+
+    async function sincronizarChatSuporte() {
+      const log = document.getElementById("chatSuporteLog");
+      if (!log) return;
+
+      try {
+        const resp = await fetch("/api/suporte/mensagens", { cache: "no-store" });
+        if (!resp.ok) return;
+        const data = await resp.json();
+
+        if (data.contatoAdmin) {
+          contatoSuporteAdmin.whatsapp = data.contatoAdmin.whatsapp || contatoSuporteAdmin.whatsapp;
+          contatoSuporteAdmin.telegram = data.contatoAdmin.telegram || contatoSuporteAdmin.telegram;
+        }
+
+        const lista = Array.isArray(data.mensagens) ? data.mensagens : [];
+        if (lista.length === 0) {
+          log.innerHTML = '<div class="msg-item"><strong style="color:#38bdf8;">Suporte:</strong> Olá! Envie aqui a sua dúvida para o administrador.</div>';
+          return;
+        }
+
+        log.innerHTML = lista.map((m) => {
+          const isAdmin = m.remetente === "admin";
+          const autor = isAdmin ? "Administrador" : escaparHtml(m.autorNome || NOME_UTILIZADOR_ATUAL);
+          return '<div class="msg-item ' + (isAdmin ? "msg-admin" : "") + '">' +
+            '<strong>' + autor + ':</strong> ' + escaparHtml(m.texto) +
+            '</div>';
+        }).join("");
+        log.scrollTop = log.scrollHeight;
+      } catch (e) {}
+    }
+
+    async function enviarMensagemSuporte(event) {
+      event.preventDefault();
+      const input = document.getElementById("inputChatSuporte");
+      if (!input) return;
+
+      const texto = input.value.trim();
+      if (!texto) return;
+
+      try {
+        const resp = await fetch("/api/suporte/mensagens", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texto }),
+        });
+        if (resp.ok) {
+          input.value = "";
+          await sincronizarChatSuporte();
+        }
+      } catch (e) {}
+    }
+
     async function persistirPinNoServidor(pin) {
       try {
         await fetch("/pin/definir", {
@@ -860,6 +1053,10 @@
       const el = document.getElementById(id);
       if (el) el.classList.remove("aberto");
       if (id === "modalPinAdulto") canalPendenteAdulto = null;
+      if (id === "modalFaleConosco" && timerChatSuporte) {
+        clearInterval(timerChatSuporte);
+        timerChatSuporte = null;
+      }
     }
 
     function obterElementosFocaveis() {
