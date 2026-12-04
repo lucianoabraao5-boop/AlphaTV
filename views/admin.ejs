@@ -192,7 +192,7 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
-      min-width: 170px;
+      min-width: 175px;
     }
 
     .estado-confirmado {
@@ -202,6 +202,11 @@
 
     .estado-pendente {
       color: #fbbf24;
+      font-weight: 700;
+    }
+
+    .estado-expirado {
+      color: #f87171;
       font-weight: 700;
     }
 
@@ -591,7 +596,7 @@
     <!-- 4. UTILIZADORES -->
     <section id="sec-utilizadores" class="card">
       <div class="card-header">
-        <h2 class="card-title">Utilizadores, País/Telefone, Dias Gratuitos e Código Promocional</h2>
+        <h2 class="card-title">Utilizadores • Acesso 4h (Renovável), Dias Pagos e Bloqueio</h2>
       </div>
 
       <div class="table-wrap">
@@ -602,7 +607,7 @@
               <th>E-mail</th>
               <th>País / Telefone</th>
               <th>Perfil</th>
-              <th>Acesso / Dias</th>
+              <th>Acesso (4h / Plano)</th>
               <th>Código Convite</th>
               <th>Ações</th>
             </tr>
@@ -616,6 +621,10 @@
               <% utilizadoresSafe.forEach(function(u) {
                 const paisAtual = u.pais || "PT";
                 const roleAtual = String(u.role || "Utilizador");
+                const agoraMs = Date.now();
+                const pagoAteMs = u.pagoAte ? new Date(u.pagoAte).getTime() : 0;
+                const expirado = roleAtual.toLowerCase() !== "administrador" && (!pagoAteMs || pagoAteMs <= agoraMs);
+                const statusTexto = expirado ? "expirado (bloqueado)" : (u.statusSubscricao || "trial (4h)");
               %>
                 <tr>
                   <td><strong><%= u.nome || "-" %></strong></td>
@@ -633,9 +642,13 @@
                   </td>
                   <td><%= roleAtual %></td>
                   <td>
-                    <span class="estado-pendente"><%= u.statusSubscricao || "trial" %></span>
+                    <span class="<%= expirado ? 'estado-expirado' : (u.statusSubscricao === 'ativo' ? 'estado-confirmado' : 'estado-pendente') %>">
+                      <%= statusTexto %>
+                    </span>
                     <% if (u.pagoAte) { %>
-                      <div style="font-size:0.78rem; color:#94a3b8;">Até <%= new Date(u.pagoAte).toLocaleDateString("pt-PT") %></div>
+                      <div style="font-size:0.78rem; color:#94a3b8;">
+                        Até <%= new Date(u.pagoAte).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) %>
+                      </div>
                     <% } %>
                   </td>
                   <td>
@@ -647,6 +660,12 @@
                   </td>
                   <td>
                     <div class="acoes-stack">
+                      <form action="/admin/utilizador/<%= u._id %>/renovar-4h" method="POST" style="margin:0;">
+                        <button type="submit" class="btn btn-sm" style="width:100%; justify-content:center;">
+                          Renovar +4h
+                        </button>
+                      </form>
+
                       <form action="/admin/utilizador/<%= u._id %>/dias" method="POST" class="inline-form">
                         <input type="number" name="dias" value="30" min="1" max="3650" style="width:62px;" />
                         <button type="submit" class="btn btn-sm">Renovar Dias</button>
@@ -657,6 +676,11 @@
                       </form>
 
                       <% if (roleAtual.toLowerCase() !== "administrador") { %>
+                        <form action="/admin/utilizador/<%= u._id %>/bloquear" method="POST" style="margin:0;">
+                          <button type="submit" class="btn btn-ghost btn-sm" style="width:100%; justify-content:center; color:#fbbf24;">
+                            Bloquear Acesso
+                          </button>
+                        </form>
                         <form action="/admin/utilizador/<%= u._id %>/tornar-admin" method="POST" style="margin:0;">
                           <button type="submit" class="btn btn-ghost btn-sm" style="width:100%; justify-content:center;">Tornar Admin</button>
                         </form>

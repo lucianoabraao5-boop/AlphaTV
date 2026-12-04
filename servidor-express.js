@@ -22,6 +22,7 @@ app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 3000;
 const INATIVIDADE_ADMIN_MS = 30 * 60 * 1000;
+const QUATRO_HORAS_MS = 4 * 60 * 60 * 1000;
 
 conectarDB();
 
@@ -292,8 +293,104 @@ function obterCanaisDaPasta() {
   return resultado;
 }
 
-function responderListaCanais(req, res) {
+async function verificarAcessoPlayerUtilizador(sessUser) {
+  if (!sessUser || !sessUser.id) {
+    return { permitido: false, motivo: "nao_autenticado" };
+  }
+
+  if (String(sessUser.role || "").toLowerCase() === "administrador") {
+    return { permitido: true, motivo: "admin" };
+  }
+
+  const user = await User.findById(sessUser.id).lean();
+  if (!user) {
+    return { permitido: false, motivo: "nao_encontrado" };
+  }
+
+  const agora = Date.now();
+  let limiteMs = user.pagoAte ? new Date(user.pagoAte).getTime() : 0;
+
+  if (!limiteMs || Number.isNaN(limiteMs)) {
+    const baseCriacao = user.criadoEm
+      ? new Date(user.criadoEm).getTime()
+      : agora;
+    limiteMs = baseCriacao + QUATRO_HORAS_MS;
+    const novoStatus = limiteMs > agora ? "trial" : "expirado";
+    await User.collection.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          pagoAte: new Date(limiteMs),
+          statusSubscricao: novoStatus,
+        },
+      },
+    );
+  }
+
+  const statusAtual = String(user.statusSubscricao || "").toLowerCase();
+  if (statusAtual === "bloqueado" || limiteMs <= agora) {
+    if (statusAtual !== "expirado" && statusAtual !== "bloqueado") {
+      await User.collection.updateOne(
+        { _id: user._id },
+        { $set: { statusSubscricao: "expirado" } },
+      );
+    }
+    return {
+      permitido: false,
+      motivo: "expirado",
+      pagoAte: new Date(limiteMs),
+    };
+  }
+
+  return {
+    permitido: true,
+    motivo: statusAtual === "ativo" ? "ativo" : "trial",
+    pagoAte: new Date(limiteMs),
+  };
+}
+
+async function exigirAcessoPlayer(req, res, next) {
   try {
+    const sessUser = req.session && req.session.utilizador;
+    if (!sessUser || !sessUser.id) {
+      return res.redirect("/login");
+    }
+
+    const acesso = await verificarAcessoPlayerUtilizador(sessUser);
+    if (!acesso.permitido) {
+      if (req.session && req.session.utilizador) {
+        req.session.utilizador.statusSubscricao = "expirado";
+        req.session.utilizador.pagoAte = acesso.pagoAte || null;
+      }
+      return res.redirect("/subscricao?expirado=1");
+    }
+
+    if (req.session && req.session.utilizador && acesso.pagoAte) {
+      req.session.utilizador.pagoAte = acesso.pagoAte;
+      req.session.utilizador.statusSubscricao = acesso.motivo;
+    }
+
+    return next();
+  } catch (erro) {
+    console.error("Erro ao validar acesso ao player:", erro);
+    return res.redirect("/subscricao?expirado=1");
+  }
+}
+
+async function responderListaCanais(req, res) {
+  try {
+    const sessUser = req.session && req.session.utilizador;
+    const acesso = await verificarAcessoPlayerUtilizador(sessUser);
+    if (!acesso.permitido) {
+      return res.status(403).json({
+        ok: false,
+        bloqueado: true,
+        erro: "O seu período de acesso de 4h expirou. Efetue o pagamento para desbloquear os canais.",
+        total: 0,
+        canais: [],
+      });
+    }
+
     const canais = obterCanaisDaPasta();
     return res.json({ ok: true, total: canais.length, canais });
   } catch (erro) {
@@ -306,6 +403,7 @@ function responderListaCanais(req, res) {
   }
 }
 
+app.get("/player", exigirAcessoPlayer);
 app.get("/api/canais", responderListaCanais);
 app.get("/canais/lista", responderListaCanais);
 
@@ -576,6 +674,69 @@ app.post(
   },
 );
 
+app.post(
+  "/admin/utilizador/:id/renovar-4h",
+  exigirAdminAtivo,
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.params.id);
+      if (!user) return res.redirect("/admin");
+
+      const agora = Date.now();
+      const baseMs =
+        user.pagoAte && new Date(user.pagoAte).getTime() > agora
+          ? new Date(user.pagoAte).getTime()
+          : agora;
+
+      const novoLimite = new Date(baseMs + QUATRO_HORAS_MS);
+
+      await User.collection.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            pagoAte: novoLimite,
+            statusSubscricao:
+              String(user.statusSubscricao || "").toLowerCase() === "ativo"
+                ? "ativo"
+                : "trial",
+          },
+        },
+      );
+
+      return res.redirect("/admin");
+    } catch (erro) {
+      console.error("Erro ao renovar 4h:", erro);
+      return res.redirect("/admin");
+    }
+  },
+);
+
+app.post(
+  "/admin/utilizador/:id/bloquear",
+  exigirAdminAtivo,
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.params.id);
+      if (!user) return res.redirect("/admin");
+
+      await User.collection.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            pagoAte: new Date(Date.now() - 1000),
+            statusSubscricao: "expirado",
+          },
+        },
+      );
+
+      return res.redirect("/admin");
+    } catch (erro) {
+      console.error("Erro ao bloquear acesso:", erro);
+      return res.redirect("/admin");
+    }
+  },
+);
+
 app.post("/admin/utilizador/:id/dias", exigirAdminAtivo, async (req, res) => {
   try {
     const dias = Math.max(1, Math.min(3650, parseInt(req.body.dias, 10) || 30));
@@ -588,9 +749,17 @@ app.post("/admin/utilizador/:id/dias", exigirAdminAtivo, async (req, res) => {
         ? new Date(user.pagoAte).getTime()
         : agora.getTime();
 
-    user.pagoAte = new Date(baseMs + dias * 24 * 60 * 60 * 1000);
-    user.statusSubscricao = "ativo";
-    await user.save();
+    const validoAte = new Date(baseMs + dias * 24 * 60 * 60 * 1000);
+
+    await User.collection.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          pagoAte: validoAte,
+          statusSubscricao: "ativo",
+        },
+      },
+    );
 
     return res.redirect("/admin");
   } catch (erro) {
