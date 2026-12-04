@@ -131,7 +131,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       margin-bottom: 14px;
       padding-bottom: 10px;
       border-bottom: 1px solid #1e293b;
@@ -142,6 +142,39 @@
       margin: 0;
       color: #38bdf8;
       font-size: 1.08rem;
+    }
+
+    .search-box {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-width: 260px;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      width: 16px;
+      height: 16px;
+      color: #38bdf8;
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 10px 8px 34px;
+      background: #020617;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      font-size: 0.84rem;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: #38bdf8;
     }
 
     .secao-oculta { display: none; }
@@ -310,6 +343,19 @@
     <section id="sec-pagamentos" class="card">
       <div class="card-header">
         <h2 class="card-title">Pagamentos e Confirmação de Recebimento</h2>
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            id="pesquisaPagamentos"
+            class="search-input"
+            placeholder="Pesquisar recibo, utilizador ou e-mail..."
+            oninput="filtrarTabela('pesquisaPagamentos', 'tbodyPagamentos')"
+          />
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -325,7 +371,7 @@
               <th>Ação</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="tbodyPagamentos">
             <% if (comprasSafe.length === 0) { %>
               <tr>
                 <td colspan="7" style="color:#94a3b8;">Nenhum pedido de pagamento registado.</td>
@@ -597,6 +643,19 @@
     <section id="sec-utilizadores" class="card">
       <div class="card-header">
         <h2 class="card-title">Utilizadores • Acesso 4h (Renovável), Dias Pagos e Bloqueio</h2>
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            id="pesquisaUtilizadores"
+            class="search-input"
+            placeholder="Pesquisar utilizador por nome, e-mail ou telefone..."
+            oninput="filtrarTabela('pesquisaUtilizadores', 'tbodyUtilizadores')"
+          />
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -612,7 +671,7 @@
               <th>Ações</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="tbodyUtilizadores">
             <% if (utilizadoresSafe.length === 0) { %>
               <tr>
                 <td colspan="7" style="color:#94a3b8;">Nenhum utilizador encontrado.</td>
@@ -666,11 +725,6 @@
                         </button>
                       </form>
 
-                      <form action="/admin/utilizador/<%= u._id %>/dias" method="POST" class="inline-form">
-                        <input type="number" name="dias" value="30" min="1" max="3650" style="width:62px;" />
-                        <button type="submit" class="btn btn-sm">Renovar Dias</button>
-                      </form>
-
                       <form action="/admin/utilizador/<%= u._id %>/codigo-promocional" method="POST" style="margin:0;">
                         <button type="submit" class="btn btn-ghost btn-sm" style="width:100%; justify-content:center;">Disponibilizar Código</button>
                       </form>
@@ -721,6 +775,31 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function filtrarTabela(inputId, tbodyId) {
+      const input = document.getElementById(inputId);
+      const tbody = document.getElementById(tbodyId);
+      if (!input || !tbody) return;
+
+      const termo = input.value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
+
+      const linhas = tbody.querySelectorAll("tr");
+      linhas.forEach(function (tr) {
+        const inputsTexto = Array.from(tr.querySelectorAll("input"))
+          .map((i) => i.value || "")
+          .join(" ");
+        const conteudo = (tr.textContent + " " + inputsTexto)
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+
+        tr.style.display = !termo || conteudo.includes(termo) ? "" : "none";
+      });
     }
 
     function mostrarSecao(secao, btnClicado) {
