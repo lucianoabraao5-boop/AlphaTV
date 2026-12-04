@@ -671,6 +671,61 @@ async function aplicarCodigoPromocional(req, res) {
   }
 }
 
+function lerCanaisM3U() {
+  try {
+    const pastaCanais = path.join(__dirname, "..", "canais");
+    if (!fs.existsSync(pastaCanais)) return [];
+
+    const ficheiros = fs.readdirSync(pastaCanais);
+    const arquivoM3u = ficheiros.find(
+      (f) =>
+        /\.(m3u8?|txt)$/i.test(f) ||
+        f.toLowerCase().includes("my-iptv-channels"),
+    );
+    if (!arquivoM3u) return [];
+
+    const conteudo = fs.readFileSync(
+      path.join(pastaCanais, arquivoM3u),
+      "utf8",
+    );
+    const linhas = conteudo.split(/\r?\n/);
+    const canais = [];
+    let infoAtual = null;
+
+    for (const linhaRaw of linhas) {
+      const linha = linhaRaw.trim();
+      if (!linha) continue;
+
+      if (linha.startsWith("#EXTINF:")) {
+        const matchGrupo = linha.match(/group-title="([^"]*)"/i);
+        const partesVirgula = linha.split(",");
+        const nome =
+          partesVirgula.length > 1
+            ? partesVirgula.slice(1).join(",").trim()
+            : "Canal " + (canais.length + 1);
+
+        infoAtual = {
+          nome,
+          grupo: matchGrupo && matchGrupo[1] ? matchGrupo[1].trim() : "General",
+        };
+      } else if (!linha.startsWith("#") && infoAtual) {
+        canais.push({
+          id: canais.length + 1,
+          nome: infoAtual.nome,
+          grupo: infoAtual.grupo,
+          url: linha,
+        });
+        infoAtual = null;
+      }
+    }
+
+    return canais;
+  } catch (e) {
+    console.error("Erro ao ler ficheiro M3U:", e.message);
+    return [];
+  }
+}
+
 async function mostrarPlayer(req, res) {
   try {
     const sessId = req.session?.utilizador?.id;
@@ -679,9 +734,12 @@ async function mostrarPlayer(req, res) {
     const user = await User.findById(sessId).lean();
     if (!user) return res.redirect("/");
 
+    const canaisM3u = lerCanaisM3U();
+
     return res.render("player", {
       utilizador: user,
       configAdmin: obterConfigGlobal(req),
+      canaisServidor: canaisM3u,
     });
   } catch (erro) {
     console.error("Erro em mostrarPlayer:", erro);
@@ -691,34 +749,87 @@ async function mostrarPlayer(req, res) {
 
 async function mostrarSubscricao(req, res) {
   try {
-    const sessId = req.session?.utilizador?.id;
-    if (!sessId || !User || !Compra) return res.redirect("/");
-
-    const user = await User.findById(sessId);
-    if (!user) return res.redirect("/");
-
     const cfg = obterConfigGlobal(req);
     const planosAtualizados = obterListaPlanos(cfg.precosPlanos);
-    const metodosAtivos = (cfg.metodosPagamento || []).filter(
-      (m) => m.ativo !== false,
-    );
+    const metodosRaw =
+      Array.isArray(cfg.metodosPagamento) && cfg.metodosPagamento.length > 0
+        ? cfg.metodosPagamento.filter((m) => m && m.ativo !== false)
+        : METODOS_PAGAMENTO_PADRAO;
 
-    const usersComCodigo = await User.find(
-      {
-        codigoPromocionalLiberado: true,
-        codigoPromocional: { $nin: [null, ""] },
-      },
-      { codigoPromocional: 1, _id: 0 },
-    ).lean();
+    const temCartao = metodosRaw.some((m) => {
+      const texto =
+        `${m.id || ""} ${m.tipo || ""} ${m.nome || ""}`.toLowerCase();
+      return (
+        texto.includes("cartao") ||
+        texto.includes("cartão") ||
+        texto.includes("credito") ||
+        texto.includes("crédito") ||
+        texto.includes("debito") ||
+        texto.includes("débito")
+      );
+    });
 
-    const codigosDisponibilizadosAdmin = usersComCodigo
-      .map((u) => String(u.codigoPromocional || "").trim())
-      .filter(Boolean);
+    const metodosAtivos = temCartao
+      ? metodosRaw
+      : [
+          ...metodosRaw,
+          {
+            id: "cartao_credito_debito",
+            tipo: "cartao",
+            nome: "Cartão de Crédito / Débito",
+            entidade: cfg.entidade || "21478",
+            referencia: cfg.referenciaBase || "900123456",
+            ativo: true,
+          },
+        ];
 
-    const comprasPendentes = await Compra.find({
-      utilizadorId: user._id,
-      status: "pendente",
-    }).sort({ criadoEm: -1 });
+    const sessId = req.session?.utilizador?.id;
+    let user = null;
+    if (sessId && User) {
+      try {
+        user = await User.findById(sessId);
+      } catch (e) {}
+    }
+
+    if (!user) {
+      user = {
+        _id: null,
+        nome: "Visitante",
+        email: "",
+        role: "utilizador",
+        statusSubscricao: "inativo",
+        pagoAte: null,
+        codigoPromocional: "",
+        historicoCompras: [],
+      };
+    }
+
+    let codigosDisponibilizadosAdmin = [];
+    if (User) {
+      try {
+        const usersComCodigo = await User.find(
+          {
+            codigoPromocionalLiberado: true,
+            codigoPromocional: { $nin: [null, ""] },
+          },
+          { codigoPromocional: 1, _id: 0 },
+        ).lean();
+
+        codigosDisponibilizadosAdmin = usersComCodigo
+          .map((u) => String(u.codigoPromocional || "").trim())
+          .filter(Boolean);
+      } catch (e) {}
+    }
+
+    let comprasPendentes = [];
+    if (Compra && user._id) {
+      try {
+        comprasPendentes = await Compra.find({
+          utilizadorId: user._id,
+          status: "pendente",
+        }).sort({ criadoEm: -1 });
+      } catch (e) {}
+    }
 
     const historicoConfirmadoAdmin = (user.historicoCompras || []).filter((c) =>
       compraConfirmadaPeloAdmin(c),

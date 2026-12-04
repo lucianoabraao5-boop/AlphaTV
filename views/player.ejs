@@ -357,10 +357,10 @@
 <body>
   <%
     const userSafe = (typeof utilizador !== "undefined" && utilizador) ? utilizador : {};
-    const cfgSafe = (typeof configAdmin !== "undefined" && configAdmin) ? configAdmin : {};
     const faturasSafe = Array.isArray(userSafe.historicoCompras) ? userSafe.historicoCompras : [];
     const pinInicial = userSafe.pinBloqueio ? String(userSafe.pinBloqueio) : "";
     const codigoPromoUser = userSafe.codigoPromocional ? String(userSafe.codigoPromocional) : "";
+    const canaisServidor = (typeof canais !== "undefined" && Array.isArray(canais)) ? canais : [];
   %>
 
   <header class="topbar">
@@ -390,7 +390,7 @@
           <div id="metaCanalAtual" class="canal-atual-meta">Pronto para reprodução</div>
         </div>
         <div class="dica-remoto">
-          Controle remoto: Setas para navegar • OK/Enter para selecionar • Voltar para fechar janela
+          Controlo remoto: Setas para navegar • OK/Enter para selecionar • Voltar para fechar janela
         </div>
       </div>
     </section>
@@ -414,7 +414,6 @@
     </aside>
   </main>
 
-  <!-- Modal PIN Adulto -->
   <div id="modalPinAdulto" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloPinModal">
     <div class="modal-card">
       <div class="modal-header">
@@ -439,7 +438,6 @@
     </div>
   </div>
 
-  <!-- Modal Settings: Faturas, Código Promocional e PIN Adulto -->
   <div id="modalSettings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tituloSettingsModal">
     <div class="modal-card">
       <div class="modal-header">
@@ -504,85 +502,168 @@
   </div>
 
   <script>
-    const CANAIS_PADRAO = [
-      { nome: "RTP 1", grupo: "Geral", url: "" },
-      { nome: "SIC", grupo: "Geral", url: "" },
-      { nome: "TVI", grupo: "Geral", url: "" },
-      { nome: "Sport TV", grupo: "Desporto", url: "" },
-      { nome: "Cinema HD", grupo: "Filmes", url: "" },
-      { nome: "Canal +18", grupo: "Adulto", url: "", adulto: true }
+    const CANAIS_INICIAIS = <%- JSON.stringify(canaisServidor) %>;
+
+    const CANAIS_DISPONIVEIS_FALLBACK = [
+      { nome: "ADB TV (1080p)", grupo: "Religious", url: "https://live-tv.waytv.pt/adbtv/adbtv/playlist.m3u8" },
+      { nome: "Angel TV in Portuguese", grupo: "Religious", url: "https://janya-digimix.akamaized.net/vglive-sk-382409/portuese/ngrp:angelportuguese_all/playlist.m3u8" },
+      { nome: "AXN Movies USA", grupo: "Movies", url: "http://50.7.120.34:8080/AXN BLACK/index.m3u8" },
+      { nome: "Kuriakos Music", grupo: "Music", url: "http://195.23.211.179:1935/kmusic/smil:kmusic.smil/playlist.m3u8" },
+      { nome: "Kuriakos Kids", grupo: "Animation;Kids;Religious", url: "https://w2.manasat.com/kkids/smil:kkids.smil/playlist.m3u8" },
+      { nome: "Kuriakos Cine", grupo: "Movies", url: "https://w2.manasat.com/kcine/smil:kcine.smil/playlist.m3u8" },
+      { nome: "Kuriakos TV", grupo: "Religious", url: "https://w1.manasat.com/ktv/smil:ktv.smil/playlist.m3u8" },
+      { nome: "Canal Desporto HD", grupo: "Sports", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+      { nome: "Séries & Entretenimento", grupo: "Series;Entertainment", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" },
+      { nome: "Novidades HD", grupo: "New", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4" },
+      { nome: "Canal +18", grupo: "Adult", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4", adulto: true }
     ];
 
     let todosCanais = [];
-    let categoriaAtiva = "Todos";
+    let categoriaAtivaChave = "todos";
     let canalAtual = null;
     let canalPendenteAdulto = null;
     let pinAdultoGuardado = "<%= pinInicial %>";
     let adultoDesbloqueadoSessao = false;
     let hlsInstance = null;
 
-    function ehCanalAdulto(canal) {
-      const g = String(canal?.grupo || "").toLowerCase();
-      const n = String(canal?.nome || "").toLowerCase();
-      return Boolean(
-        canal?.adulto === true ||
-        g.includes("adult") ||
-        g.includes("+18") ||
-        g.includes("xxx") ||
-        n.includes("+18") ||
-        n.includes("xxx")
+    function limparGeneroValido(valor) {
+      const txt = String(valor || "").trim();
+      if (!txt) return "";
+      const lower = txt.toLowerCase();
+      if (lower === "undefined" || lower === "null" || lower === "nan") return "";
+      return txt;
+    }
+
+    function normalizarChaveGenero(valor) {
+      const limpo = limparGeneroValido(valor);
+      if (!limpo) return "";
+      return limpo
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
+    }
+
+    function formatarRotuloGenero(texto) {
+      const limpo = limparGeneroValido(texto).replace(/\s+/g, " ");
+      if (!limpo) return "";
+      return limpo
+        .toLowerCase()
+        .replace(/(^|[\s\-/])([a-zà-ÿ])/g, (_, sep, letra) => sep + letra.toUpperCase());
+    }
+
+    function extrairGenerosCanal(canal) {
+      const bruto = String(
+        canal?.grupo ??
+        canal?.group ??
+        canal?.groupTitle ??
+        canal?.["group-title"] ??
+        canal?.categoria ??
+        canal?.category ??
+        canal?.genero ??
+        canal?.genre ??
+        "General"
       );
+
+      const partes = bruto
+        .split(/[;,/|&]+/)
+        .map((p) => limparGeneroValido(p))
+        .filter(Boolean);
+
+      const unicos = new Map();
+      (partes.length > 0 ? partes : ["General"]).forEach((parte) => {
+        const chave = normalizarChaveGenero(parte);
+        const rotulo = formatarRotuloGenero(parte);
+        if (chave && rotulo && !unicos.has(chave)) {
+          unicos.set(chave, { chave, rotulo });
+        }
+      });
+
+      if (unicos.size === 0) {
+        unicos.set("general", { chave: "general", rotulo: "General" });
+      }
+
+      return Array.from(unicos.values());
     }
 
     function normalizarCanal(item, idx) {
-      if (typeof item === "string") {
-        return { id: idx, nome: item, grupo: "Geral", url: "", adulto: false };
-      }
-      const nome = item.nome || item.name || item.title || ("Canal " + (idx + 1));
-      const grupo = item.grupo || item.group || item.categoria || item.category || "Geral";
-      const url = item.url || item.stream || item.src || "";
-      const canalObj = { id: item.id ?? idx, nome, grupo, url, adulto: Boolean(item.adulto) };
-      canalObj.adulto = ehCanalAdulto(canalObj);
-      return canalObj;
+      const origem = item && typeof item === "object" ? item : {};
+      const nome = String(origem.nome || origem.name || origem.title || ("Canal " + (idx + 1))).trim();
+      const generos = extrairGenerosCanal(origem);
+      const url = String(origem.url || origem.stream || origem.uri || origem.link || "").trim();
+      const adulto = Boolean(
+        origem.adulto === true ||
+        generos.some((g) => g.chave.includes("adult") || g.chave.includes("+18") || g.chave.includes("xxx")) ||
+        normalizarChaveGenero(nome).includes("+18") ||
+        normalizarChaveGenero(nome).includes("xxx")
+      );
+
+      return {
+        id: origem.id ?? (idx + 1),
+        nome,
+        grupo: generos.map((g) => g.rotulo).join(" • "),
+        generos,
+        url,
+        adulto,
+      };
+    }
+
+    function definirCanais(lista) {
+      const base = Array.isArray(lista) && lista.length > 0 ? lista : CANAIS_DISPONIVEIS_FALLBACK;
+      todosCanais = base.map(normalizarCanal);
+      renderizarCategorias();
+      renderizarCanais();
     }
 
     async function carregarCanais() {
-      const endpoints = ["/api/canais", "/canais/lista", "/canais.json"];
-      for (const ep of endpoints) {
-        try {
-          const resp = await fetch(ep, { cache: "no-store" });
-          if (resp.ok) {
-            const data = await resp.json();
-            const lista = Array.isArray(data) ? data : (Array.isArray(data?.canais) ? data.canais : null);
-            if (lista && lista.length > 0) {
-              todosCanais = lista.map(normalizarCanal);
-              renderizarCategorias();
-              renderizarCanais();
-              return;
-            }
+      definirCanais(Array.isArray(CANAIS_INICIAIS) && CANAIS_INICIAIS.length > 0 ? CANAIS_INICIAIS : CANAIS_DISPONIVEIS_FALLBACK);
+
+      try {
+        const resp = await fetch("/api/canais", { cache: "no-store" });
+        if (resp.ok) {
+          const data = await resp.json();
+          const listaApi = Array.isArray(data)
+            ? data
+            : Array.isArray(data?.canais)
+              ? data.canais
+              : Array.isArray(data?.channels)
+                ? data.channels
+                : [];
+          if (listaApi.length > 0) {
+            definirCanais(listaApi);
           }
-        } catch (e) {}
-      }
-      todosCanais = CANAIS_PADRAO.map(normalizarCanal);
-      renderizarCategorias();
-      renderizarCanais();
+        }
+      } catch (e) {}
     }
 
     function renderizarCategorias() {
       const barra = document.getElementById("barraCategorias");
       if (!barra) return;
-      const grupos = new Set(["Todos"]);
-      todosCanais.forEach((c) => grupos.add(c.grupo || "Geral"));
+
+      const mapaGeneros = new Map();
+      mapaGeneros.set("todos", "Todos");
+
+      todosCanais.forEach((canal) => {
+        canal.generos.forEach((g) => {
+          if (g && g.chave && g.rotulo && !mapaGeneros.has(g.chave)) {
+            mapaGeneros.set(g.chave, g.rotulo);
+          }
+        });
+      });
+
+      if (!mapaGeneros.has(categoriaAtivaChave)) {
+        categoriaAtivaChave = "todos";
+      }
 
       barra.innerHTML = "";
-      Array.from(grupos).forEach((grupo) => {
+      mapaGeneros.forEach((rotulo, chave) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "cat-btn" + (categoriaAtiva === grupo ? " ativa" : "");
-        btn.textContent = grupo;
+        btn.className = "cat-btn" + (categoriaAtivaChave === chave ? " ativa" : "");
+        btn.textContent = rotulo;
         btn.setAttribute("data-focusable", "true");
         btn.onclick = () => {
-          categoriaAtiva = grupo;
+          categoriaAtivaChave = chave;
           renderizarCategorias();
           renderizarCanais();
         };
@@ -593,12 +674,14 @@
     function renderizarCanais() {
       const listaEl = document.getElementById("listaCanais");
       const contadorEl = document.getElementById("contadorCanais");
-      const termo = String(document.getElementById("filtroPesquisa")?.value || "").trim().toLowerCase();
+      const termo = normalizarChaveGenero(document.getElementById("filtroPesquisa")?.value || "");
       if (!listaEl) return;
 
       const filtrados = todosCanais.filter((c) => {
-        const matchCat = categoriaAtiva === "Todos" || c.grupo === categoriaAtiva;
-        const matchNome = !termo || String(c.nome || "").toLowerCase().includes(termo);
+        const matchCat =
+          categoriaAtivaChave === "todos" ||
+          c.generos.some((g) => g.chave === categoriaAtivaChave);
+        const matchNome = !termo || normalizarChaveGenero(c.nome).includes(termo);
         return matchCat && matchNome;
       });
 
@@ -613,6 +696,7 @@
         return;
       }
 
+      const fragmento = document.createDocumentFragment();
       filtrados.forEach((canal) => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -641,8 +725,10 @@
         }
 
         btn.onclick = () => selecionarCanal(canal);
-        listaEl.appendChild(btn);
+        fragmento.appendChild(btn);
       });
+
+      listaEl.appendChild(fragmento);
     }
 
     function selecionarCanal(canal) {
@@ -674,7 +760,7 @@
       const videoEl = document.getElementById("videoPlayer");
 
       if (tituloEl) tituloEl.textContent = canal.nome;
-      if (metaEl) metaEl.textContent = "Categoria: " + canal.grupo + (canal.url ? "" : " • Sem URL de stream configurada");
+      if (metaEl) metaEl.textContent = "Género: " + canal.grupo + (canal.url ? "" : " • Sem URL de stream configurada");
 
       if (!videoEl || !canal.url) return;
 
@@ -826,6 +912,7 @@
       }
     });
 
+    carregarCanais();
     window.addEventListener("DOMContentLoaded", function () {
       carregarCanais();
       const focaveis = obterElementosFocaveis();
