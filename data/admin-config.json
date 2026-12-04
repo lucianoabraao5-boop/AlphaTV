@@ -59,6 +59,18 @@
       "detalhe": "Cadastro completo dos dados do cartão",
       "ativo": true,
       "referencia": "900123456"
+    },
+    {
+      "id": "cartao_de_credito_5964",
+      "tipo": "cartao",
+      "nome": "cartao de credito",
+      "entidade": "21478",
+      "referencia": "900",
+      "chavePix": "",
+      "numeroMbway": "",
+      "iban": "",
+      "detalhe": "Método configurado pelo administrador",
+      "ativo": true
     }
   ]
 }

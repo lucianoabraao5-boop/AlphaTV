@@ -604,81 +604,135 @@ app.post(
   exigirAdminAtivo,
   async (req, res) => {
     try {
-      const codigo = decodeURIComponent(
-        String(req.params.codigoRecibo || ""),
+      const rawParam = String(
+        req.params.codigoRecibo || req.body?.codigoRecibo || "",
       ).trim();
-      const compra = await Compra.findOne({ codigoRecibo: codigo });
-      if (!compra) return res.redirect("/admin");
+      let codigo = rawParam;
+      try {
+        codigo = decodeURIComponent(rawParam).trim();
+      } catch (e) {
+        codigo = rawParam;
+      }
 
-      const user = await User.findById(compra.utilizadorId);
-      if (!user) return res.redirect("/admin");
+      if (!codigo) {
+        return res.redirect("/admin?erroConfirmacao=codigo_invalido");
+      }
+
+      const compra = await Compra.findOne({
+        codigoRecibo: new RegExp(
+          "^" + codigo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$",
+          "i",
+        ),
+      }).lean();
+
+      if (!compra) {
+        return res.redirect("/admin?erroConfirmacao=nao_encontrado");
+      }
+
+      let user = null;
+      if (compra.utilizadorId) {
+        try {
+          user = await User.findById(compra.utilizadorId);
+        } catch (e) {}
+      }
+      if (!user && compra.emailUtilizador) {
+        user = await User.findOne({
+          email: new RegExp(
+            "^" +
+              String(compra.emailUtilizador)
+                .trim()
+                .replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+              "$",
+            "i",
+          ),
+        });
+      }
 
       const agora = new Date();
+      const diasPlano = Math.max(1, Number(compra.planoDias || 30));
       const baseMs =
+        user &&
         user.statusSubscricao === "ativo" &&
         user.pagoAte &&
         new Date(user.pagoAte).getTime() > agora.getTime()
           ? new Date(user.pagoAte).getTime()
           : agora.getTime();
-      const validoAte = new Date(
-        baseMs + Number(compra.planoDias || 30) * 24 * 60 * 60 * 1000,
-      );
+      const validoAte = new Date(baseMs + diasPlano * 24 * 60 * 60 * 1000);
 
-      await Compra.updateOne(
+      await Compra.collection.updateOne(
         { _id: compra._id },
         {
           $set: {
             status: "confirmado",
             confirmadoPorAdmin: true,
-            confirmadoPorAdminId: req.session.utilizador.id,
+            confirmadoPorAdminId: String(req.session.utilizador.id || ""),
             confirmadoEm: agora,
             validoAte,
           },
         },
       );
 
-      user.statusSubscricao = "ativo";
-      user.pagoAte = validoAte;
+      if (user) {
+        const registoRecibo = {
+          codigoRecibo: compra.codigoRecibo,
+          planoDias: diasPlano,
+          nomePlano: compra.nomePlano,
+          valorBase: compra.valorBase,
+          desconto: compra.desconto,
+          valorFinal: compra.valorFinal,
+          moeda: compra.moeda || "EUR",
+          valorConvertido: compra.valorConvertido || compra.valorFinal,
+          moedaConvertida: compra.moedaConvertida || compra.moeda || "EUR",
+          taxaCambioOntem: compra.taxaCambioOntem || 1,
+          dataCambioOntem: compra.dataCambioOntem || obterDataOntemISO(),
+          metodoPagamento: compra.metodoPagamento,
+          entidadePagamento: compra.entidadePagamento || configAdmin.entidade,
+          referenciaPagamento: compra.referenciaPagamento,
+          chavePix: compra.chavePix || "",
+          numeroMbway: compra.numeroMbway || "",
+          iban: compra.iban || "",
+          codigoPromocionalUsado: compra.codigoPromocionalUsado,
+          status: "confirmado",
+          confirmadoPorAdmin: true,
+          dataPagamento: agora,
+          validoAte,
+        };
 
-      const registoRecibo = {
-        codigoRecibo: compra.codigoRecibo,
-        planoDias: compra.planoDias,
-        nomePlano: compra.nomePlano,
-        valorBase: compra.valorBase,
-        desconto: compra.desconto,
-        valorFinal: compra.valorFinal,
-        moeda: compra.moeda || "EUR",
-        valorConvertido: compra.valorConvertido || compra.valorFinal,
-        moedaConvertida: compra.moedaConvertida || compra.moeda || "EUR",
-        taxaCambioOntem: compra.taxaCambioOntem || 1,
-        dataCambioOntem: compra.dataCambioOntem || obterDataOntemISO(),
-        metodoPagamento: compra.metodoPagamento,
-        entidadePagamento: compra.entidadePagamento || configAdmin.entidade,
-        referenciaPagamento: compra.referenciaPagamento,
-        chavePix: compra.chavePix || "",
-        numeroMbway: compra.numeroMbway || "",
-        iban: compra.iban || "",
-        codigoPromocionalUsado: compra.codigoPromocionalUsado,
-        status: "confirmado",
-        confirmadoPorAdmin: true,
-        dataPagamento: agora,
-        validoAte,
-      };
+        const historicoAtual = Array.isArray(user.historicoCompras)
+          ? [...user.historicoCompras]
+          : [];
+        const idx = historicoAtual.findIndex(
+          (c) =>
+            c &&
+            String(c.codigoRecibo || "")
+              .trim()
+              .toLowerCase() ===
+              String(compra.codigoRecibo || "")
+                .trim()
+                .toLowerCase(),
+        );
+        if (idx >= 0) {
+          historicoAtual[idx] = registoRecibo;
+        } else {
+          historicoAtual.push(registoRecibo);
+        }
 
-      const idx = (user.historicoCompras || []).findIndex(
-        (c) => c.codigoRecibo === compra.codigoRecibo,
-      );
-      if (idx >= 0) {
-        user.historicoCompras[idx] = registoRecibo;
-      } else {
-        user.historicoCompras.push(registoRecibo);
+        await User.collection.updateOne(
+          { _id: user._id },
+          {
+            $set: {
+              statusSubscricao: "ativo",
+              pagoAte: validoAte,
+              historicoCompras: historicoAtual,
+            },
+          },
+        );
       }
-      await user.save();
 
-      return res.redirect("/admin");
+      return res.redirect("/admin?confirmado=1");
     } catch (erro) {
       console.error("Erro ao confirmar pagamento:", erro);
-      return res.redirect("/admin");
+      return res.redirect("/admin?erroConfirmacao=servidor");
     }
   },
 );
