@@ -28,13 +28,48 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
-      - name: Install dependencies and sync Capacitor
+      - name: Ensure Capacitor files and sync Android
         run: |
-          npm ci || npm install
+          if [ ! -f "package.json" ]; then
+            npm init -y
+          fi
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          mkdir -p www
+          if [ ! -f "www/index.html" ]; then
+            cat << 'EOF' > www/index.html
+          <!DOCTYPE html>
+          <html lang="pt">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>AlphaTV</title>
+            <script>
+              window.location.replace("https://alphatv-wg41.onrender.com/player");
+            </script>
+          </head>
+          <body>
+            <p>A abrir AlphaTV...</p>
+          </body>
+          </html>
+          EOF
+          fi
+          if [ ! -f "capacitor.config.json" ]; then
+            cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.alphatv.app",
+            "appName": "AlphaTV",
+            "webDir": "www",
+            "server": {
+              "url": "https://alphatv-wg41.onrender.com/player",
+              "cleartext": false
+            }
+          }
+          EOF
+          fi
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          npx cap copy android
           npx cap sync android
 
       - name: Build Debug APK
