@@ -32,6 +32,9 @@ jobs:
         run: |
           npm ci || npm install
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Build Debug APK
