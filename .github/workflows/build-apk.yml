@@ -28,18 +28,17 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
-      - name: Install dependencies and sync Capacitor
-        working-directory: alphatv-apk
-        run: |
-          npm ci || npm install
-          npx cap sync android
+     - name: Install dependencies and sync Capacitor
+      run: |
+        npm ci || npm install
+        npx cap sync android
 
-      - name: Build Debug APK
-        working-directory: alphatv-apk/android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+    - name: Build Debug APK
+      working-directory: android
+      run: chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: AlphaTV-debug-apk
-          path: alphatv-apk/android/app/build/outputs/apk/debug/app-debug.apk
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: AlphaTV-debug-apk
+        path: android/app/build/outputs/apk/debug/app-debug.apk
