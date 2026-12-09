@@ -1,0 +1,9 @@
+{
+	"appId": "com.alphatv.app",
+	"appName": "AlphaTV",
+	"webDir": "www",
+	"server": {
+		"url": "https://alphatv-wg41.onrender.com/player",
+		"cleartext": false
+	}
+}
