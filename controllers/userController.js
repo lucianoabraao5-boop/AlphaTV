@@ -459,13 +459,22 @@ async function processarCadastro(req, res) {
     }
 
     const senhaFinal = await prepararSenhaParaGuardar(senha, User);
+
+    // Gera um código promocional único para evitar colisão de índice único
+    let codigoPromocional = gerarCodigoPromocional();
+    for (let i = 0; i < 5; i++) {
+      const colisao = await User.findOne({ codigoPromocional }).lean();
+      if (!colisao) break;
+      codigoPromocional = gerarCodigoPromocional();
+    }
+
     const novoUser = await User.create({
       nome,
       email,
       senha: senhaFinal,
       role: "utilizador",
       statusSubscricao: "inativo",
-      codigoPromocional: gerarCodigoPromocional(),
+      codigoPromocional,
       codigoPromocionalLiberado: false,
       historicoCompras: [],
     });
@@ -479,7 +488,9 @@ async function processarCadastro(req, res) {
     };
 
     if (typeof req.session.save === "function") {
-      await new Promise((resolve) => req.session.save(() => resolve()));
+      await new Promise((resolve, reject) => {
+        req.session.save((err) => (err ? reject(err) : resolve()));
+      });
     }
 
     if (querJson) {
@@ -493,7 +504,27 @@ async function processarCadastro(req, res) {
     return res.redirect("/player");
   } catch (erro) {
     console.error("Erro em processarCadastro:", erro);
-    return responderErro(500, "Erro ao criar conta.");
+
+    if (erro && erro.code === 11000) {
+      const campo =
+        Object.keys(erro.keyPattern || erro.keyValue || {})[0] || "dado";
+      return responderErro(409, `Já existe um registo com este ${campo}.`);
+    }
+
+    if (erro && erro.name === "ValidationError") {
+      const detalhes = Object.values(erro.errors || {})
+        .map((e) => e.message)
+        .join("; ");
+      return responderErro(
+        400,
+        detalhes || "Dados inválidos para criação de conta.",
+      );
+    }
+
+    return responderErro(
+      500,
+      `Erro ao criar conta: ${erro && erro.message ? erro.message : "falha interna"}`,
+    );
   }
 }
 
