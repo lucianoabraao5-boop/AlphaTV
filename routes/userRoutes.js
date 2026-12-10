@@ -1,12 +1,17 @@
 const express = require("express");
 const router = express.Router();
 const userController = require("../controllers/userController");
-router.post("/cadastrar", authController.cadastrar);
 
 function garantirHandler(fn, nome) {
   if (typeof fn === "function") return fn;
   return (req, res) => {
     console.error(`Handler em falta em userController: ${nome}`);
+    if (req.accepts("json") && !req.accepts("html")) {
+      return res.status(500).json({
+        ok: false,
+        message: `Rota temporariamente indisponível (${nome}).`,
+      });
+    }
     return res.status(500).send(`Rota temporariamente indisponível (${nome}).`);
   };
 }
@@ -28,6 +33,15 @@ router.get(
 );
 router.post(
   "/cadastro",
+  garantirHandler(userController.processarCadastro, "processarCadastro"),
+);
+
+router.get(
+  "/cadastrar",
+  garantirHandler(userController.mostrarCadastro, "mostrarCadastro"),
+);
+router.post(
+  "/cadastrar",
   garantirHandler(userController.processarCadastro, "processarCadastro"),
 );
 

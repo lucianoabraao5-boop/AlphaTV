@@ -1,157 +1,241 @@
-<form
-  id="form-cadastro"
-  action="https://alphatv-wg41.onrender.com/cadastrar"
-  method="POST"
->
-  <h2>Criar Conta de Utilizador</h2>
-  <input type="text" name="nome" placeholder="Nome completo" required />
-  <input type="email" name="email" placeholder="E-mail" required />
-  <input type="password" name="password" placeholder="Palavra-passe" required />
-  <button type="submit">Entrar no Conteúdo</button>
-  <p id="cadastro-feedback" aria-live="polite"></p>
-</form>
-
-<!-- Botão/link de cadastro: navega na mesma WebView (sem target="_blank" nem window.open) -->
-<a
-  id="btn-cadastro"
-  href="https://alphatv-wg41.onrender.com/cadastro"
-  class="btn-cadastro"
->
-  Criar conta / Cadastro
-</a>
-
-<script>
-  (function () {
-    const RENDER_ORIGIN = "https://alphatv-wg41.onrender.com";
-
-    function getApiOrigin() {
-      const host = window.location.hostname;
-      if (host === "localhost" || host === "127.0.0.1") {
-        return window.location.origin;
+<!DOCTYPE html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AlphaTV | Criar Conta</title>
+    <style>
+      * {
+        box-sizing: border-box;
       }
-      return RENDER_ORIGIN;
-    }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #050811;
+        color: #e2e8f0;
+        font-family: Arial, Helvetica, sans-serif;
+        padding: 16px;
+      }
+      .box {
+        width: 100%;
+        max-width: 420px;
+        background: #0b1324;
+        border: 1px solid #1e293b;
+        border-radius: 12px;
+        padding: 24px;
+      }
+      h2 {
+        margin: 0 0 16px 0;
+        color: #38bdf8;
+        font-size: 1.3rem;
+      }
+      input {
+        width: 100%;
+        background: #020617;
+        color: #f8fafc;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 11px 12px;
+        margin-bottom: 12px;
+        font-size: 0.95rem;
+      }
+      button {
+        width: 100%;
+        background: #0284c7;
+        color: #ffffff;
+        border: none;
+        border-radius: 8px;
+        padding: 12px;
+        font-weight: 700;
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      #cadastro-feedback {
+        margin-top: 12px;
+        min-height: 20px;
+        font-size: 0.88rem;
+        color: #93c5fd;
+        word-break: break-word;
+      }
+      .btn-cadastro {
+        display: inline-block;
+        margin-top: 14px;
+        color: #38bdf8;
+        text-decoration: none;
+        font-size: 0.88rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <form
+        id="form-cadastro"
+        action="https://alphatv-wg41.onrender.com/cadastrar"
+        method="POST"
+      >
+        <h2>Criar Conta de Utilizador</h2>
+        <input type="text" name="nome" placeholder="Nome completo" required />
+        <input type="email" name="email" placeholder="E-mail" required />
+        <input
+          type="password"
+          name="password"
+          placeholder="Palavra-passe"
+          required
+        />
+        <button type="submit">Entrar no Conteúdo</button>
+        <p id="cadastro-feedback" aria-live="polite">
+          <%= typeof erro !== "undefined" && erro ? erro : "" %>
+        </p>
+      </form>
 
-    const baseOrigin = getApiOrigin();
-    const formEl = document.getElementById("form-cadastro");
-    const cadastroLink = document.getElementById("btn-cadastro");
+      <a
+        id="btn-cadastro"
+        href="https://alphatv-wg41.onrender.com/login"
+        class="btn-cadastro"
+      >
+        Já tenho conta / Entrar
+      </a>
+    </div>
 
-    if (formEl) {
-      formEl.action = `${baseOrigin}/cadastrar`;
-    }
-    if (cadastroLink) {
-      cadastroLink.href = `${baseOrigin}/cadastro`;
-    }
+    <script>
+      (function () {
+        const RENDER_ORIGIN = "https://alphatv-wg41.onrender.com";
 
-    // Mantém navegação de links internos dentro da mesma WebView
-    document.addEventListener("click", function (event) {
-      const link = event.target.closest("a[href]");
-      if (!link) return;
-
-      const href = link.getAttribute("href");
-      if (!href || href.startsWith("#") || href.startsWith("javascript:"))
-        return;
-
-      try {
-        const targetUrl = new URL(href, baseOrigin);
-        if (
-          targetUrl.origin === RENDER_ORIGIN ||
-          targetUrl.origin === window.location.origin
-        ) {
-          event.preventDefault();
-          link.removeAttribute("target");
-          targetUrl.searchParams.set("_t", Date.now().toString());
-          window.location.assign(targetUrl.toString());
+        function getApiOrigin() {
+          const host = window.location.hostname;
+          if (host === "localhost" || host === "127.0.0.1") {
+            return window.location.origin;
+          }
+          return RENDER_ORIGIN;
         }
-      } catch (err) {
-        console.error("Erro ao resolver URL de navegação:", err);
-      }
-    });
 
-    async function submeterCadastro(formElement) {
-      const feedbackEl = document.getElementById("cadastro-feedback");
-      const submitBtn = formElement.querySelector('button[type="submit"]');
+        const baseOrigin = getApiOrigin();
+        const formEl = document.getElementById("form-cadastro");
+        const cadastroLink = document.getElementById("btn-cadastro");
 
-      const formData = new FormData(formElement);
-      const payload = Object.fromEntries(formData.entries());
-      const postUrl = `${baseOrigin}/cadastrar`;
+        if (formEl) {
+          formEl.action = `${baseOrigin}/cadastrar`;
+        }
+        if (cadastroLink) {
+          cadastroLink.href = `${baseOrigin}/login`;
+        }
 
-      try {
-        if (submitBtn) submitBtn.disabled = true;
-        if (feedbackEl) feedbackEl.textContent = "A processar cadastro...";
+        document.addEventListener("click", function (event) {
+          const link = event.target.closest("a[href]");
+          if (!link) return;
 
-        const response = await fetch(postUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json, text/plain, */*",
-          },
-          credentials: "include",
-          body: JSON.stringify(payload),
+          const href = link.getAttribute("href");
+          if (!href || href.startsWith("#") || href.startsWith("javascript:")) {
+            return;
+          }
+
+          try {
+            const targetUrl = new URL(href, baseOrigin);
+            if (
+              targetUrl.origin === RENDER_ORIGIN ||
+              targetUrl.origin === window.location.origin
+            ) {
+              event.preventDefault();
+              link.removeAttribute("target");
+              targetUrl.searchParams.set("_t", Date.now().toString());
+              window.location.assign(targetUrl.toString());
+            }
+          } catch (err) {
+            console.error("Erro ao resolver URL de navegação:", err);
+          }
         });
 
-        const contentType = response.headers.get("content-type") || "";
-        const rawText = await response.text();
-        let data = {};
+        async function submeterCadastro(formElement) {
+          const feedbackEl = document.getElementById("cadastro-feedback");
+          const submitBtn = formElement.querySelector('button[type="submit"]');
 
-        if (rawText) {
-          if (contentType.includes("application/json")) {
-            data = JSON.parse(rawText);
-          } else {
-            // Remove tags HTML simples caso o servidor devolva texto/HTML de erro
-            const cleanText = rawText
-              .replace(/<[^>]*>/g, " ")
-              .replace(/\s+/g, " ")
-              .trim();
-            data = { message: cleanText };
+          const formData = new FormData(formElement);
+          const payload = Object.fromEntries(formData.entries());
+          const postUrl = `${baseOrigin}/cadastrar`;
+
+          try {
+            if (submitBtn) submitBtn.disabled = true;
+            if (feedbackEl) feedbackEl.textContent = "A processar cadastro...";
+
+            const response = await fetch(postUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json, text/plain, */*",
+              },
+              credentials: "include",
+              body: JSON.stringify(payload),
+            });
+
+            const contentType = response.headers.get("content-type") || "";
+            const rawText = await response.text();
+            let data = {};
+
+            if (rawText) {
+              if (contentType.includes("application/json")) {
+                data = JSON.parse(rawText);
+              } else {
+                const cleanText = rawText
+                  .replace(/<[^>]*>/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim();
+                data = { message: cleanText };
+              }
+            }
+
+            if (!response.ok || data.ok === false) {
+              throw new Error(
+                data.message || `Erro ao cadastrar (${response.status})`,
+              );
+            }
+
+            if (feedbackEl) {
+              feedbackEl.textContent =
+                data.message || "Cadastro concluído com sucesso!";
+            }
+
+            const destino = data.redirectUrl
+              ? new URL(data.redirectUrl, baseOrigin).toString()
+              : `${baseOrigin}/player`;
+            window.location.assign(destino);
+          } catch (error) {
+            console.error("Falha no cadastro:", error);
+            if (feedbackEl) {
+              feedbackEl.textContent =
+                error.message || "Não foi possível concluir o cadastro.";
+            }
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
           }
         }
 
-        if (!response.ok) {
-          throw new Error(
-            data.message || `Erro ao cadastrar (${response.status})`,
-          );
+        if (formEl) {
+          formEl.addEventListener("submit", function (event) {
+            event.preventDefault();
+            submeterCadastro(formEl);
+          });
         }
 
-        if (feedbackEl) {
-          feedbackEl.textContent =
-            data.message || "Cadastro concluído com sucesso!";
-        }
+        window.addEventListener("error", function (e) {
+          console.error("Erro na página:", e.message || e);
+          const feedbackEl = document.getElementById("cadastro-feedback");
+          if (feedbackEl && !feedbackEl.textContent) {
+            feedbackEl.textContent =
+              "Ocorreu um erro na página. Tente novamente.";
+          }
+        });
 
-        if (data.redirectUrl) {
-          const safeRedirect = new URL(data.redirectUrl, baseOrigin).toString();
-          window.location.assign(safeRedirect);
-        } else {
-          window.location.assign(`${baseOrigin}/player`);
-        }
-      } catch (error) {
-        console.error("Falha no cadastro:", error);
-        if (feedbackEl) {
-          feedbackEl.textContent =
-            error.message || "Não foi possível concluir o cadastro.";
-        }
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
-      }
-    }
-
-    if (formEl) {
-      formEl.addEventListener("submit", function (event) {
-        event.preventDefault();
-        submeterCadastro(formEl);
-      });
-    }
-
-    window.addEventListener("error", function (e) {
-      console.error("Erro na página:", e.message || e);
-      const feedbackEl = document.getElementById("cadastro-feedback");
-      if (feedbackEl && !feedbackEl.textContent) {
-        feedbackEl.textContent = "Ocorreu um erro na página. Tente novamente.";
-      }
-    });
-
-    window.addEventListener("unhandledrejection", function (e) {
-      console.error("Promessa rejeitada:", e.reason || e);
-    });
-  })();
-</script>
+        window.addEventListener("unhandledrejection", function (e) {
+          console.error("Promessa rejeitada:", e.reason || e);
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -414,32 +414,48 @@ async function mostrarCadastro(req, res) {
   }
 }
 
+function clienteQuerJson(req) {
+  const contentType = String(req.headers["content-type"] || "").toLowerCase();
+  const accept = String(req.headers["accept"] || "").toLowerCase();
+  return (
+    req.xhr ||
+    contentType.includes("application/json") ||
+    (accept.includes("application/json") && !accept.includes("text/html"))
+  );
+}
+
 async function processarCadastro(req, res) {
+  const querJson = clienteQuerJson(req);
+
+  const responderErro = (statusCode, mensagem) => {
+    if (querJson) {
+      return res.status(statusCode).json({
+        ok: false,
+        message: mensagem,
+      });
+    }
+    return res.status(statusCode).render("cadastro", {
+      erro: mensagem,
+      configAdmin: obterConfigGlobal(req),
+    });
+  };
+
   try {
     const nome = String(req.body?.nome || "").trim();
     const email = extrairEmail(req.body);
     const senha = extrairSenha(req.body);
 
     if (!nome || !email || !senha) {
-      return res.render("cadastro", {
-        erro: "Preencha nome, e-mail e palavra-passe.",
-        configAdmin: obterConfigGlobal(req),
-      });
+      return responderErro(400, "Preencha nome, e-mail e palavra-passe.");
     }
 
     if (!User) {
-      return res.render("cadastro", {
-        erro: "Modelo de utilizador indisponível.",
-        configAdmin: obterConfigGlobal(req),
-      });
+      return responderErro(500, "Modelo de utilizador indisponível.");
     }
 
     const existente = await User.findOne({ email });
     if (existente) {
-      return res.render("cadastro", {
-        erro: "Já existe uma conta com este e-mail.",
-        configAdmin: obterConfigGlobal(req),
-      });
+      return responderErro(409, "Já existe uma conta com este e-mail.");
     }
 
     const senhaFinal = await prepararSenhaParaGuardar(senha, User);
@@ -462,13 +478,22 @@ async function processarCadastro(req, res) {
       role: novoUser.role,
     };
 
+    if (typeof req.session.save === "function") {
+      await new Promise((resolve) => req.session.save(() => resolve()));
+    }
+
+    if (querJson) {
+      return res.status(201).json({
+        ok: true,
+        message: "Conta criada com sucesso!",
+        redirectUrl: "/player",
+      });
+    }
+
     return res.redirect("/player");
   } catch (erro) {
     console.error("Erro em processarCadastro:", erro);
-    return res.render("cadastro", {
-      erro: "Erro ao criar conta.",
-      configAdmin: obterConfigGlobal(req),
-    });
+    return responderErro(500, "Erro ao criar conta.");
   }
 }
 
