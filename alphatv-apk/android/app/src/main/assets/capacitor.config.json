@@ -5,5 +5,8 @@
 	"server": {
 		"url": "https://alphatv-wg41.onrender.com/player",
 		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false
 	}
 }
