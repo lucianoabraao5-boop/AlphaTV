@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const userController = require("../controllers/userController");
+router.post("/cadastrar", authController.cadastrar);
 
 function garantirHandler(fn, nome) {
   if (typeof fn === "function") return fn;

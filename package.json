@@ -4,7 +4,8 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-    "start": "node servidor-express.js"
+    "start": "node servidor-express.js",
+    "build": "node build.js"
   },
   "keywords": [],
   "author": "",
