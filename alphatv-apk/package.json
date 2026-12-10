@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "scripts": {
+    "build": "echo ok"
+  },
   "dependencies": {
     "agent-cli-detector": "^0.1.8",
     "ansi-regex": "^5.0.1",
