@@ -464,7 +464,7 @@
       </div>
     </section>
 
-    <!-- 2. PLANOS & MEIOS DE RECEBIMENTO (CHAVE PIX, MB WAY, IBAN, ENTIDADE) -->
+    <!-- 2. PLANOS & MEIOS DE RECEBIMENTO -->
     <section id="sec-planos" class="card">
       <div class="card-header">
         <h2 class="card-title">Planos (30, 60, 90, 180, 270, 360 Dias) • Entidade & Meios de Recebimento</h2>
@@ -581,10 +581,10 @@
       </div>
     </section>
 
-    <!-- 3. COMUNICAÇÃO COM CLIENTE + CONTACTO DO ADMIN -->
+    <!-- 3. COMUNICAÇÃO INDIVIDUAL COM CLIENTE + CONTACTO DO ADMIN -->
     <section id="sec-comunicacao" class="card">
       <div class="card-header">
-        <h2 class="card-title">Comunicação com o Cliente • WhatsApp, Telegram e Chat Direto</h2>
+        <h2 class="card-title">Comunicação Individual com o Cliente • WhatsApp, Telegram e Chat Privado</h2>
       </div>
 
       <div class="grid-3">
@@ -625,14 +625,14 @@
         </div>
 
         <div class="comm-box">
-          <strong style="color:#38bdf8; font-size:0.92rem;">Chat Direto em Tempo Real</strong>
+          <strong style="color:#38bdf8; font-size:0.92rem;">Chat Individual em Tempo Real</strong>
           <div id="chatClienteLog" class="chat-box">
             <div class="msg-item">
-              <strong style="color:#38bdf8;">Sistema:</strong> A aguardar mensagens do suporte técnico...
+              <strong style="color:#38bdf8;">Chat Individual:</strong> Selecione um cliente ao lado para abrir a conversa privada.
             </div>
           </div>
           <form class="inline-form" onsubmit="enviarChatAdmin(event)" style="width:100%;">
-            <input id="chatAdminInput" type="text" placeholder="Responder ao cliente em tempo real..." style="flex:1;" required />
+            <input id="chatAdminInput" type="text" placeholder="Responder ao cliente selecionado..." style="flex:1;" required />
             <button type="submit" class="btn btn-sm">Enviar</button>
           </form>
         </div>
@@ -725,9 +725,19 @@
                         </button>
                       </form>
 
-                      <form action="/admin/utilizador/<%= u._id %>/codigo-promocional" method="POST" style="margin:0;">
-                        <button type="submit" class="btn btn-ghost btn-sm" style="width:100%; justify-content:center;">Disponibilizar Código</button>
-                      </form>
+                      <% if (u.codigoPromocionalLiberado && u.codigoPromocional) { %>
+                        <form action="/admin/utilizador/<%= u._id %>/codigo/remover" method="POST" style="margin:0;">
+                          <button type="submit" class="btn btn-danger btn-sm" style="width:100%; justify-content:center;">
+                            Remover Código
+                          </button>
+                        </form>
+                      <% } else { %>
+                        <form action="/admin/utilizador/<%= u._id %>/codigo/disponibilizar" method="POST" style="margin:0;">
+                          <button type="submit" class="btn btn-ghost btn-sm" style="width:100%; justify-content:center;">
+                            Disponibilizar Código
+                          </button>
+                        </form>
+                      <% } %>
 
                       <% if (roleAtual.toLowerCase() !== "administrador") { %>
                         <form action="/admin/utilizador/<%= u._id %>/bloquear" method="POST" style="margin:0;">
@@ -826,6 +836,7 @@
         await fetch("/api/admin/contato-suporte", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          credentials: "include",
           body: JSON.stringify({ whatsapp, telegram }),
         });
       } catch (e) {}
@@ -880,25 +891,30 @@
       const sel = document.getElementById("commClienteSelect");
       if (!log) return;
 
-      const emailFiltro = sel && sel.selectedIndex > 0 ? (sel.options[sel.selectedIndex].dataset.email || "") : "";
-      const qs = emailFiltro ? "?clienteEmail=" + encodeURIComponent(emailFiltro) : "";
+      const clienteId = sel && sel.selectedIndex > 0 ? String(sel.value || "").trim() : "";
+      if (!clienteId) {
+        log.innerHTML = '<div class="msg-item"><strong style="color:#38bdf8;">Chat Individual:</strong> Selecione um cliente específico para ver a conversa privada.</div>';
+        return;
+      }
 
       try {
-        const resp = await fetch("/api/suporte/mensagens" + qs);
+        const resp = await fetch("/chat/mensagens?utilizadorId=" + encodeURIComponent(clienteId), {
+          credentials: "include",
+        });
         if (!resp.ok) return;
         const data = await resp.json();
         const lista = Array.isArray(data.mensagens) ? data.mensagens : [];
 
         if (lista.length === 0) {
-          log.innerHTML = '<div class="msg-item"><strong style="color:#38bdf8;">Chat:</strong> Nenhuma mensagem recebida ainda.</div>';
+          log.innerHTML = '<div class="msg-item"><strong style="color:#38bdf8;">Chat Individual:</strong> Nenhuma mensagem nesta conversa privada.</div>';
           return;
         }
 
         log.innerHTML = lista.map((m) => {
-          const isAdminMsg = m.remetente === "admin";
+          const isAdminMsg = Boolean(m.deAdmin);
           const prefixo = isAdminMsg
-            ? "Admin → " + escaparHtml(m.clienteNome || m.clienteEmail || "Cliente")
-            : escaparHtml(m.autorNome || "Cliente") + " (" + escaparHtml(m.clienteEmail || "") + ")";
+            ? "Admin → " + escaparHtml(m.emailAlvo || m.nomeAlvo || "Cliente")
+            : escaparHtml(m.remetenteNome || "Cliente") + (m.emailAlvo ? " (" + escaparHtml(m.emailAlvo) + ")" : "");
           return '<div class="msg-item ' + (isAdminMsg ? "msg-admin" : "") + '">' +
             '<strong>' + prefixo + ':</strong> ' + escaparHtml(m.texto) +
             '</div>';
@@ -916,18 +932,24 @@
       const texto = input.value.trim();
       if (!texto) return;
 
-      const opt = sel && sel.selectedIndex > 0 ? sel.options[sel.selectedIndex] : null;
-      const clienteEmail = opt ? (opt.dataset.email || "geral@alphatv") : "geral@alphatv";
-      const clienteNome = opt ? (opt.dataset.nome || opt.textContent.trim()) : "Cliente";
+      const clienteId = sel && sel.selectedIndex > 0 ? String(sel.value || "").trim() : "";
+      if (!clienteId) {
+        alert("Selecione um cliente na lista para enviar mensagem privada.");
+        return;
+      }
 
       try {
-        await fetch("/api/suporte/mensagens", {
+        const resp = await fetch("/chat/enviar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ texto, clienteEmail, clienteNome }),
+          credentials: "include",
+          body: JSON.stringify({ destinatarioId: clienteId, mensagem: texto }),
         });
-        input.value = "";
-        await sincronizarMensagensTempoReal();
+        const data = await resp.json();
+        if (resp.ok && data.ok) {
+          input.value = "";
+          await sincronizarMensagensTempoReal();
+        }
       } catch (e) {}
     }
 

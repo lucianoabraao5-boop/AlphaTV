@@ -96,6 +96,43 @@ router.post(
   ),
 );
 
+// Gestão de Utilizadores e Código Convite (Admin)
+router.post(
+  "/admin/utilizador/:id/apagar",
+  garantirHandler(userController.apagarUtilizador, "apagarUtilizador"),
+);
+router.post(
+  "/admin/utilizador/:id/codigo-promocional",
+  garantirHandler(
+    userController.disponibilizarCodigoUtilizador,
+    "disponibilizarCodigoUtilizador",
+  ),
+);
+router.post(
+  "/admin/utilizador/:id/codigo/disponibilizar",
+  garantirHandler(
+    userController.disponibilizarCodigoUtilizador,
+    "disponibilizarCodigoUtilizador",
+  ),
+);
+router.post(
+  "/admin/utilizador/:id/codigo/remover",
+  garantirHandler(
+    userController.removerCodigoUtilizador,
+    "removerCodigoUtilizador",
+  ),
+);
+
+// Chat Individual (1-para-1)
+router.get(
+  "/chat/mensagens",
+  garantirHandler(userController.obterMensagensChat, "obterMensagensChat"),
+);
+router.post(
+  "/chat/enviar",
+  garantirHandler(userController.enviarMensagemChat, "enviarMensagemChat"),
+);
+
 // Player e Subscrição / Pagamentos
 router.get(
   "/player",

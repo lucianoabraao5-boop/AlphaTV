@@ -62,6 +62,12 @@ const MOEDAS_WISE = alphaService.MOEDAS_WISE || [
   { codigo: "BRL", nome: "Real Brasileiro (BRL)", simbolo: "R$" },
 ];
 
+const mensagensPrivadasMemoria = [];
+
+function normalizarId(valor) {
+  return valor ? String(valor).trim() : "";
+}
+
 function obterListaPlanosFallback(precosPlanos = {}) {
   const mapa = {
     30: "30 Dias",
@@ -160,6 +166,7 @@ function extrairEmail(body) {
     .trim()
     .toLowerCase();
 }
+
 function extrairSenha(body) {
   const valor =
     body?.password ??
@@ -412,6 +419,7 @@ async function mostrarCadastro(req, res) {
     return res.status(500).send("Erro ao abrir ecrã de registo.");
   }
 }
+
 function resolverEnumSeguro(userModel, caminho, candidatos, fallbackSemEnum) {
   const pathSchema =
     userModel && userModel.schema && typeof userModel.schema.path === "function"
@@ -582,6 +590,258 @@ async function processarCadastro(req, res) {
       `Erro ao criar conta: ${erro && erro.message ? erro.message : "falha interna"}`,
     );
   }
+}
+
+function exigirAdminJsonOuRedirect(req, res, querJson) {
+  const sessUser = req.session && req.session.utilizador;
+  if (!sessUser || !sessUser.id) {
+    if (querJson) {
+      return res.status(401).json({ ok: false, message: "Sessão expirada." });
+    }
+    return res.redirect("/");
+  }
+  if (!isAdminRole(sessUser.role)) {
+    if (querJson) {
+      return res.status(403).json({ ok: false, message: "Acesso negado." });
+    }
+    return res.redirect("/player");
+  }
+  return null;
+}
+
+async function apagarUtilizador(req, res) {
+  const querJson = clienteQuerJson(req);
+  const bloqueio = exigirAdminJsonOuRedirect(req, res, querJson);
+  if (bloqueio) return bloqueio;
+
+  try {
+    const idAlvo = normalizarId(req.params.id);
+    if (!idAlvo || !User) {
+      if (querJson) {
+        return res
+          .status(400)
+          .json({ ok: false, message: "Utilizador inválido." });
+      }
+      return res.redirect("/admin");
+    }
+
+    if (String(req.session.utilizador.id) === idAlvo) {
+      if (querJson) {
+        return res
+          .status(400)
+          .json({
+            ok: false,
+            message: "Não pode apagar a própria conta admin.",
+          });
+      }
+      return res.redirect("/admin");
+    }
+
+    const apagado = await User.findByIdAndDelete(idAlvo);
+    if (!apagado) {
+      if (querJson) {
+        return res
+          .status(404)
+          .json({ ok: false, message: "Utilizador não encontrado." });
+      }
+      return res.redirect("/admin");
+    }
+
+    if (Compra) {
+      try {
+        await Compra.deleteMany({ utilizadorId: idAlvo });
+      } catch (e) {}
+    }
+
+    for (let i = mensagensPrivadasMemoria.length - 1; i >= 0; i--) {
+      if (normalizarId(mensagensPrivadasMemoria[i].conversaComId) === idAlvo) {
+        mensagensPrivadasMemoria.splice(i, 1);
+      }
+    }
+
+    if (querJson) {
+      return res.json({
+        ok: true,
+        message: "Utilizador apagado com sucesso.",
+        id: idAlvo,
+      });
+    }
+    return res.redirect("/admin");
+  } catch (erro) {
+    console.error("Erro em apagarUtilizador:", erro);
+    if (querJson) {
+      return res
+        .status(500)
+        .json({ ok: false, message: "Erro ao apagar utilizador." });
+    }
+    return res.redirect("/admin");
+  }
+}
+
+async function disponibilizarCodigoUtilizador(req, res) {
+  const querJson = clienteQuerJson(req);
+  const bloqueio = exigirAdminJsonOuRedirect(req, res, querJson);
+  if (bloqueio) return bloqueio;
+
+  try {
+    const idAlvo = normalizarId(req.params.id);
+    const user = User ? await User.findById(idAlvo) : null;
+    if (!user) {
+      if (querJson) {
+        return res
+          .status(404)
+          .json({ ok: false, message: "Utilizador não encontrado." });
+      }
+      return res.redirect("/admin");
+    }
+
+    if (!user.codigoPromocional) {
+      user.codigoPromocional = gerarCodigoPromocional();
+    }
+    user.codigoPromocionalLiberado = true;
+    await user.save();
+
+    if (querJson) {
+      return res.json({
+        ok: true,
+        codigoPromocional: user.codigoPromocional,
+        codigoPromocionalLiberado: true,
+      });
+    }
+    return res.redirect("/admin");
+  } catch (erro) {
+    console.error("Erro em disponibilizarCodigoUtilizador:", erro);
+    if (querJson) {
+      return res
+        .status(500)
+        .json({ ok: false, message: "Erro ao disponibilizar código." });
+    }
+    return res.redirect("/admin");
+  }
+}
+
+async function removerCodigoUtilizador(req, res) {
+  const querJson = clienteQuerJson(req);
+  const bloqueio = exigirAdminJsonOuRedirect(req, res, querJson);
+  if (bloqueio) return bloqueio;
+
+  try {
+    const idAlvo = normalizarId(req.params.id);
+    const user = User ? await User.findById(idAlvo) : null;
+    if (!user) {
+      if (querJson) {
+        return res
+          .status(404)
+          .json({ ok: false, message: "Utilizador não encontrado." });
+      }
+      return res.redirect("/admin");
+    }
+
+    user.codigoPromocionalLiberado = false;
+    user.codigoPromocional = "";
+    await user.save();
+
+    if (querJson) {
+      return res.json({
+        ok: true,
+        codigoPromocional: "",
+        codigoPromocionalLiberado: false,
+      });
+    }
+    return res.redirect("/admin");
+  } catch (erro) {
+    console.error("Erro em removerCodigoUtilizador:", erro);
+    if (querJson) {
+      return res
+        .status(500)
+        .json({ ok: false, message: "Erro ao remover código." });
+    }
+    return res.redirect("/admin");
+  }
+}
+
+async function obterMensagensChat(req, res) {
+  const sessUser = req.session && req.session.utilizador;
+  if (!sessUser || !sessUser.id) {
+    return res.status(401).json({ ok: false, message: "Não autenticado." });
+  }
+
+  const ehAdmin = isAdminRole(sessUser.role);
+  const alvoId = ehAdmin
+    ? normalizarId(req.query.utilizadorId || req.query.clienteId)
+    : normalizarId(sessUser.id);
+
+  if (!alvoId) {
+    return res.json({ ok: true, mensagens: [] });
+  }
+
+  const filtradas = mensagensPrivadasMemoria.filter(
+    (m) => normalizarId(m.conversaComId) === alvoId,
+  );
+
+  return res.json({ ok: true, mensagens: filtradas });
+}
+
+async function enviarMensagemChat(req, res) {
+  const sessUser = req.session && req.session.utilizador;
+  if (!sessUser || !sessUser.id) {
+    return res.status(401).json({ ok: false, message: "Não autenticado." });
+  }
+
+  const texto = String(req.body?.mensagem || req.body?.texto || "").trim();
+  if (!texto) {
+    return res
+      .status(400)
+      .json({ ok: false, message: "Escreva uma mensagem antes de enviar." });
+  }
+
+  const ehAdmin = isAdminRole(sessUser.role);
+  const destinatarioId = ehAdmin
+    ? normalizarId(
+        req.body?.destinatarioId ||
+          req.body?.utilizadorId ||
+          req.body?.clienteId,
+      )
+    : normalizarId(sessUser.id);
+
+  if (!destinatarioId) {
+    return res.status(400).json({
+      ok: false,
+      message: "Selecione um cliente específico para conversar no individual.",
+    });
+  }
+
+  let nomeAlvo = sessUser.nome || sessUser.email || "Cliente";
+  let emailAlvo = sessUser.email || "";
+
+  if (User) {
+    try {
+      const uAlvo = await User.findById(destinatarioId).lean();
+      if (uAlvo) {
+        nomeAlvo = uAlvo.nome || nomeAlvo;
+        emailAlvo = uAlvo.email || emailAlvo;
+      }
+    } catch (e) {}
+  }
+
+  const novaMsg = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    conversaComId: destinatarioId,
+    destinatarioId,
+    nomeAlvo,
+    emailAlvo,
+    remetenteId: normalizarId(sessUser.id),
+    remetenteNome: ehAdmin
+      ? "Admin"
+      : sessUser.nome || sessUser.email || "Utilizador",
+    deAdmin: ehAdmin,
+    texto,
+    criadoEm: new Date().toISOString(),
+  };
+
+  mensagensPrivadasMemoria.push(novaMsg);
+
+  return res.status(201).json({ ok: true, mensagem: novaMsg });
 }
 
 function logout(req, res) {
@@ -1205,6 +1465,11 @@ module.exports = {
   processarLogin,
   mostrarCadastro,
   processarCadastro,
+  apagarUtilizador,
+  disponibilizarCodigoUtilizador,
+  removerCodigoUtilizador,
+  obterMensagensChat,
+  enviarMensagemChat,
   logout,
   mostrarRecuperarSenha,
   processarRecuperarSenha,
