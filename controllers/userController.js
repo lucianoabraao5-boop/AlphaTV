@@ -160,11 +160,10 @@ function extrairEmail(body) {
     .trim()
     .toLowerCase();
 }
-
 function extrairSenha(body) {
   const valor =
-    body?.senha ??
     body?.password ??
+    body?.senha ??
     body?.palavraPasse ??
     body?.pass ??
     body?.novaSenha ??
@@ -413,6 +412,38 @@ async function mostrarCadastro(req, res) {
     return res.status(500).send("Erro ao abrir ecrã de registo.");
   }
 }
+function resolverEnumSeguro(userModel, caminho, candidatos, fallbackSemEnum) {
+  const pathSchema =
+    userModel && userModel.schema && typeof userModel.schema.path === "function"
+      ? userModel.schema.path(caminho)
+      : null;
+
+  const enumValues =
+    pathSchema &&
+    Array.isArray(pathSchema.enumValues) &&
+    pathSchema.enumValues.length > 0
+      ? pathSchema.enumValues
+      : null;
+
+  if (!enumValues) {
+    return fallbackSemEnum;
+  }
+
+  for (const cand of candidatos) {
+    if (enumValues.includes(cand)) {
+      return cand;
+    }
+  }
+
+  if (
+    typeof pathSchema.defaultValue !== "undefined" &&
+    typeof pathSchema.defaultValue !== "function"
+  ) {
+    return pathSchema.defaultValue;
+  }
+
+  return enumValues[0];
+}
 
 function clienteQuerJson(req) {
   const contentType = String(req.headers["content-type"] || "").toLowerCase();
@@ -460,7 +491,6 @@ async function processarCadastro(req, res) {
 
     const senhaFinal = await prepararSenhaParaGuardar(senha, User);
 
-    // Gera um código promocional único para evitar colisão de índice único
     let codigoPromocional = gerarCodigoPromocional();
     for (let i = 0; i < 5; i++) {
       const colisao = await User.findOne({ codigoPromocional }).lean();
@@ -468,23 +498,49 @@ async function processarCadastro(req, res) {
       codigoPromocional = gerarCodigoPromocional();
     }
 
-    const novoUser = await User.create({
+    const roleSeguro = resolverEnumSeguro(
+      User,
+      "role",
+      ["utilizador", "usuario", "user"],
+      "utilizador",
+    );
+
+    const statusSubscricaoSeguro = resolverEnumSeguro(
+      User,
+      "statusSubscricao",
+      ["inativo", "inativa", "pendente", "sem_subscricao", "expirado"],
+      "inativo",
+    );
+
+    const dadosNovoUser = {
       nome,
       email,
       senha: senhaFinal,
-      role: "utilizador",
-      statusSubscricao: "inativo",
+      password: senhaFinal,
+      role: roleSeguro,
       codigoPromocional,
       codigoPromocionalLiberado: false,
       historicoCompras: [],
-    });
+    };
+
+    const temPathStatusSubscricao = Boolean(
+      User &&
+      User.schema &&
+      typeof User.schema.path === "function" &&
+      User.schema.path("statusSubscricao"),
+    );
+    if (temPathStatusSubscricao && statusSubscricaoSeguro !== undefined) {
+      dadosNovoUser.statusSubscricao = statusSubscricaoSeguro;
+    }
+
+    const novoUser = await User.create(dadosNovoUser);
 
     req.session = req.session || {};
     req.session.utilizador = {
       id: String(novoUser._id),
       nome: novoUser.nome,
       email: novoUser.email,
-      role: novoUser.role,
+      role: novoUser.role || roleSeguro,
     };
 
     if (typeof req.session.save === "function") {
